@@ -4,6 +4,7 @@ import {
     Button,
 } from '../../../components/index.ts';
 import chatApi from '../../../api/chatApi.ts';
+import usersApi from '../../../api/usersApi.ts';
 import chatSettingsIcon from '../../../assets/chat-settings.svg';
 import { IUser } from '../IChat.ts';
 import {
@@ -68,27 +69,21 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
         event.preventDefault();
         event.stopPropagation();
         // eslint-disable-next-line
-        const usersId = prompt('Enter the user id');
-        const { chatId } = this._props;
-        if (usersId) {
-            await chatApi.addUsersToChat(
-                {
-                    users: [usersId],
-                    chatId,
-                },
-            );
-            const responseGetChatUsers: any = await chatApi.getChatUsers(Number(chatId));
-            const users = responseGetChatUsers.response;
-            const usersFormattedString = formatUserList(users);
-
-            this.setProps({
-                ...this._props,
-                users,
-                usersFormattedString,
-            });
-        } else {
+        const login = prompt('Enter the user login');
+        if (!login) {
+            return;
+        }
+        try {
+            const found: any = await usersApi.searchUser({ login });
+            const user = found.response.find((item: IUser) => item.login === login);
+            if (!user) {
+                throw new Error(`User "${login}" not found`);
+            }
+            await chatApi.addUsersToChat({ users: [user.id], chatId: this._props.chatId });
+            await this.refreshUsers();
+        } catch (error: any) {
             // eslint-disable-next-line
-            console.log('Error adding user to chat');
+            alert(error?.reason || error?.message || 'Error adding user to chat');
         }
     };
 
@@ -96,29 +91,33 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
         event.preventDefault();
         event.stopPropagation();
         // eslint-disable-next-line
-        const usersId = prompt('Enter the user id');
-        const { chatId } = this._props;
-        if (usersId) {
-            await chatApi.deleteUsersFromChat(
-                {
-                    users: [usersId],
-                    chatId,
-                },
-            );
-            const responseGetChatUsers: any = await chatApi.getChatUsers(Number(chatId));
-            const users = responseGetChatUsers.response;
-            const usersFormattedString = formatUserList(users);
-
-            this.setProps({
-                ...this._props,
-                users,
-                usersFormattedString,
-            });
-        } else {
+        const login = prompt('Enter the user login');
+        if (!login) {
+            return;
+        }
+        try {
+            const user = this._props.users?.find((item: IUser) => item.login === login);
+            if (!user) {
+                throw new Error(`User "${login}" is not in this chat`);
+            }
+            await chatApi.deleteUsersFromChat({ users: [user.id], chatId: this._props.chatId });
+            await this.refreshUsers();
+        } catch (error: any) {
             // eslint-disable-next-line
-            console.log('Error deleting user from chat');
+            alert(error?.reason || error?.message || 'Error deleting user from chat');
         }
     };
+
+    async refreshUsers() {
+        const response: any = await chatApi.getChatUsers(Number(this._props.chatId));
+        const users = response.response;
+
+        this.setProps({
+            ...this._props,
+            users,
+            usersFormattedString: formatUserList(users),
+        });
+    }
 
     render() {
         return this.compile(template, this._props);

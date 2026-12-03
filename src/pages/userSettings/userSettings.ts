@@ -11,6 +11,7 @@ import arrowLeftIcon from '../../assets/arrow-left.svg';
 import UserSettingsForm from './components/userSettingsForm/userSettingsForm.ts';
 import ChangePasswordForm from './components/changePasswordForm/changePasswordForm.ts';
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
+import { getResourceUrl } from '../../api/config.ts';
 
 const userAvatar = new Avatar({
     src: defaultAvatarIcon,
@@ -38,7 +39,7 @@ async function getUserData() {
         userInfoInputs.userSettingsDisplayName?.setProps({ value: user.display_name });
         userInfoInputs.userSettingsPhoneNumber?.setProps({ value: user.phone });
         userAvatar.setProps({
-            src: `https://ya-praktikum.tech/api/v2/resources/${user.avatar}`,
+            src: getResourceUrl(user.avatar) || defaultAvatarIcon,
             displayName: user.display_name,
         });
     } catch (error) {
@@ -71,7 +72,7 @@ async function handleChangeAvatar() {
         const avatarImg = document.querySelector('.avatar__image') as HTMLImageElement;
 
         if (avatarImg) {
-            avatarImg.src = `https://ya-praktikum.tech/api/v2/resources/${result.response.avatar}`;
+            avatarImg.src = getResourceUrl(result.response.avatar);
         }
     } catch (error) {
         // eslint-disable-next-line

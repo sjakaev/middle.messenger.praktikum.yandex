@@ -8,10 +8,29 @@ import chatApi from '../../api/chatApi.ts';
 import authApi from '../../api/authApi.ts';
 import { IChat, IUser } from './IChat.ts';
 import Message from './Message/Message.ts';
+import { getResourceUrl, getChatSocketUrl } from '../../api/config.ts';
 
 export function formatUserList(userList: Array<IUser> | undefined) {
     return userList?.map((user: IUser) => `${user.login} (id: ${user.id})`).join(', ');
 }
+
+const formatTime = (time?: string) => {
+    if (!time) {
+        return '';
+    }
+    const date = new Date(time);
+    const isToday = date.toDateString() === new Date().toDateString();
+    return isToday
+        ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : date.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+};
+
+const showError = (error: any) => {
+    // eslint-disable-next-line
+    console.log('error: ', error);
+    // eslint-disable-next-line
+    alert(error?.reason || 'Something went wrong');
+};
 
 export async function componentInit(сhatList: any) {
     try {
@@ -19,10 +38,14 @@ export async function componentInit(сhatList: any) {
         const chats = response.response;
 
         сhatList.setProps({
-            items: chats,
+            items: chats.map((chat) => ({
+                ...chat,
+                avatarUrl: getResourceUrl(chat.avatar),
+                lastMessageTime: formatTime(chat.last_message?.time),
+            })),
         });
     } catch (error: any) {
-        if (error.reason === 'Cookie is not valid') {
+        if (error?.reason === 'Cookie is not valid') {
             Router.go('/');
             return;
         }
@@ -41,21 +64,28 @@ export const openSettingsPage = (event: Event) => {
     Router.go('/settings');
 };
 
+const PING_INTERVAL_MS = 30000;
+let activeSocket: WebSocket | null = null;
+let activeChatPage: any = null;
+
+const closeActiveSocket = () => {
+    activeSocket?.close();
+    activeSocket = null;
+};
+
 export const createNewChat = async (event: Event, сhatList: any) => {
     event.preventDefault();
     event.stopPropagation();
     // eslint-disable-next-line
     const chatTitle = prompt('Enter the name of the new chat room');
-    if (chatTitle) {
-        await chatApi.createChat({ title: chatTitle }) as any;
-        const responseGetChats = await chatApi.getChats() as { response: IChat[] };
-        const chats = responseGetChats.response;
-        сhatList.setProps({
-            items: chats,
-        });
-    } else {
-        // eslint-disable-next-line
-        console.log('The name of the chat room cannot be empty');
+    if (!chatTitle) {
+        return;
+    }
+    try {
+        await chatApi.createChat({ title: chatTitle });
+        await componentInit(сhatList);
+    } catch (error) {
+        showError(error);
     }
 };
 
@@ -63,37 +93,49 @@ export const deleteChat = async (event: Event, сhatList: any) => {
     event.preventDefault();
     event.stopPropagation();
     // eslint-disable-next-line
-    const chatTitle = prompt('Enter chat id');
-    if (chatTitle) {
-        await chatApi.deleteChat({ chatId: chatTitle }) as any;
-        const responseGetChats = await chatApi.getChats() as { response: IChat[] };
-        const chats = responseGetChats.response;
-        сhatList.setProps({
-            items: chats,
-        });
-    } else {
-        // eslint-disable-next-line
-        console.log('The chat id cannot be empty');
+    const chatId = prompt('Enter chat id');
+    if (!chatId) {
+        return;
+    }
+    try {
+        await chatApi.deleteChat({ chatId });
+        if (activeChatPage?._props.activeChat?.id === Number(chatId)) {
+            closeActiveSocket();
+            activeChatPage.setProps({ activeChat: undefined });
+        }
+        await componentInit(сhatList);
+    } catch (error) {
+        showError(error);
     }
 };
 
-export const sendMessage = async (socket: any, messageValue: string) => {
-    socket.send(JSON.stringify({
-        content: messageValue,
-        type: 'message',
-    }));
+export const sendMessage = (content: string) => {
+    if (!content.trim() || activeSocket?.readyState !== WebSocket.OPEN) {
+        return false;
+    }
+    activeSocket.send(JSON.stringify({ content, type: 'message' }));
+    return true;
+};
+
+const renderMessage = (message: any, userId: number) => {
+    new Message(message, message.user_id !== userId).addMessage();
 };
 
 const socketСonnection = async (chatId: number, token: string, chatPage: any) => {
     const user: any = await authApi.getUser();
     const userId = user.response.id;
 
-    const socket = new WebSocket(`wss://ya-praktikum.tech/ws/chats/${userId}/${chatId}/${token}`);
+    closeActiveSocket();
+    const socket = new WebSocket(getChatSocketUrl(userId, chatId, token));
+    activeSocket = socket;
+
+    const pingInterval = setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: 'ping' }));
+        }
+    }, PING_INTERVAL_MS);
 
     socket.addEventListener('open', () => {
-        // eslint-disable-next-line
-        console.log('Connection established');
-
         const messagesWrapper = document
             .querySelector('.chat-window-body__messages-wrapper');
         if (messagesWrapper) {
@@ -107,16 +149,9 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
     });
 
     socket.addEventListener('close', (event) => {
-        if (event.wasClean) {
-            // eslint-disable-next-line
-            console.log('Connection closed cleanly');
-        } else {
-            // eslint-disable-next-line
-            console.log('Connection failure');
-        }
-
+        clearInterval(pingInterval);
         // eslint-disable-next-line
-        console.log(`Code: ${event.code} | Reason: ${event.reason}`);
+        console.log(`Connection closed. Code: ${event.code} | Reason: ${event.reason}`);
     });
 
     socket.addEventListener('message', (event) => {
@@ -128,60 +163,20 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
             return;
         }
 
-        if (data instanceof Array) {
-            if (data.length > 0) {
-                data = data.reverse();
-                data.forEach((message: any) => {
-                    if (message.user_id === userId) {
-                        const messageRequest = new Message(message, false);
-                        messageRequest.addMessage();
-                    }
-
-                    if (message.user_id !== userId) {
-                        const messageResponse = new Message(message, true);
-                        messageResponse.addMessage();
-                    }
-                });
-            }
+        if (Array.isArray(data)) {
+            data.reverse().forEach((message: any) => renderMessage(message, userId));
+        } else if (data.type === 'message') {
+            renderMessage(data, userId);
+        } else {
+            return;
         }
-
-        if (data.content) {
-            if (data.user_id === userId) {
-                return;
-            }
-
-            const messageResponse = new Message(data, true);
-            messageResponse.addMessage();
-        }
+        componentInit(chatPage._children.chatList);
     });
-
-    const { messageSendForm } = chatPage._children;
-    messageSendForm._props.events = {
-        submit: (event: Event) => {
-            event.preventDefault();
-            const messageInputItem = document.querySelector('.message-send-form__message-input');
-            const messageInputValue = messageInputItem?.getAttribute('value') || '';
-            sendMessage(socket, messageInputValue);
-        },
-    };
 };
 
 const getToken = async (chatId: number) => {
-    const host = 'https://ya-praktikum.tech';
-    let socketToken;
-    try {
-        const response = await fetch(`${host}/api/v2/chats/token/${chatId}`, {
-            method: 'POST',
-            mode: 'cors',
-            credentials: 'include',
-        });
-        const result = await response.json();
-        socketToken = result.token;
-    } catch (error) {
-        // eslint-disable-next-line
-        console.error('Error:', error);
-    }
-    return socketToken;
+    const response: any = await chatApi.getToken(chatId);
+    return response.response.token;
 };
 
 const getChatAndUsers = async (chatId: string) => {
@@ -205,19 +200,21 @@ const updateChatWindowHeader = (chatWindowHeader: any, activeChat: IChat
     });
 };
 
-const updateChatPageProps = (chatPage: any, activeChat: IChat | undefined) => {
-    chatPage.setProps({
-        activeChat,
-    });
-};
-
 export const openTheСhat = async (event: Event, chatWindowHeader: any, chatPage: any) => {
     const target = (event.target as HTMLElement).closest('.chat-list__item');
-    const chatId = target!.getAttribute('data-id')!;
-    const { activeChat, users } = await getChatAndUsers(chatId);
-    updateChatWindowHeader(chatWindowHeader, activeChat, users);
-    updateChatPageProps(chatPage, activeChat);
+    if (!target) {
+        return;
+    }
+    const chatId = target.getAttribute('data-id')!;
+    try {
+        const { activeChat, users } = await getChatAndUsers(chatId);
+        updateChatWindowHeader(chatWindowHeader, activeChat, users);
+        activeChatPage = chatPage;
+        chatPage.setProps({ activeChat });
 
-    const token = await getToken(activeChat!.id);
-    socketСonnection(activeChat!.id, token, chatPage);
+        const token = await getToken(activeChat!.id);
+        await socketСonnection(activeChat!.id, token, chatPage);
+    } catch (error) {
+        showError(error);
+    }
 };

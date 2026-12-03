@@ -32,6 +32,10 @@ class Api extends BaseAPI {
     uploadChatAvatar(data: object) {
         return this._http.put('/avatar', data);
     }
+
+    getToken(chatId: number) {
+        return this._http.post(`/token/${chatId}`);
+    }
 }
 
 const chatApi = new Api();

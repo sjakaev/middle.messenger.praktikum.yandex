@@ -6,6 +6,7 @@ import {
     Button,
     Form,
 } from '../../../components/index.ts';
+import { sendMessage } from '../utils.ts';
 
 export interface IMessageSendFormProps {
     messageSendForm: Form;
@@ -34,31 +35,13 @@ const inputSendMessage: any = new Input('div', {
     },
 });
 
-export function createMessageElement(content: string) {
-    const message = document.createElement('div');
-    message.className = 'chat-window-body__message';
-    message.innerText = content;
-
-    return message;
-}
-
-export function createMessageResponseElement(content: string) {
-    const message = document.createElement('div');
-    message.className = 'chat-window-body__message';
-    message.classList.add('chat-window-body__message_type_response');
-    message.innerText = content;
-
-    return message;
-}
-
-export const submitMessage = () => {
+export const submitMessage = (event: Event) => {
+    event.preventDefault();
     const messageInputItem = inputSendMessage._element.querySelector('[name="message"]');
-    const messageInputValue = messageInputItem.getAttribute('value');
 
-    if (messageInputValue) {
-        const messageElement = createMessageElement(messageInputValue);
-        document.querySelector('.chat-window-body__messages-wrapper')?.appendChild(messageElement);
+    if (sendMessage(messageInputItem.value)) {
         messageInputItem.value = '';
+        messageInputItem.setAttribute('value', '');
     }
 };
 

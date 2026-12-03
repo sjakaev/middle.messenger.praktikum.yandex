@@ -25,12 +25,12 @@ function queryStringify(data: Record<string, any>) {
 
     const keys = Object.keys(data);
     return keys
-        .reduce((result, key, index) => `${result}${key}
-            = ${data[key]}${index < keys.length - 1 ? '&' : ''}`, '?');
+        .map((key) => `${key}=${encodeURIComponent(data[key])}`)
+        .join('&');
 }
 
 class HTTPTransport {
-    static API_URL = 'https://ya-praktikum.tech/api/v2';
+    static API_URL = '/api/v2';
     _baseUrl: string;
 
     constructor(endpoint: string) {
@@ -66,7 +66,8 @@ class HTTPTransport {
             const xhr = new XMLHttpRequest();
             const isGet = method === METHOD.GET;
 
-            xhr.open(method, isGet && !!data ? `${url}${queryStringify(data)}` : url);
+            const query = isGet && data ? queryStringify(data) : '';
+            xhr.open(method, query ? `${url}?${query}` : url);
 
             Object.keys(headers).forEach((key) => {
                 xhr.setRequestHeader(key, headers[key]);

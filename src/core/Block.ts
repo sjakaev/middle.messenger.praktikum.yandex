@@ -4,6 +4,8 @@ import Handlebars from 'handlebars';
 import EventBus from './EventBus.ts';
 
 export default abstract class Block<Props extends Record<string, any> = any> {
+    static _lastId = 0;
+
     static EVENTS = {
         INIT: 'init',
         FLOW_CDM: 'flow:component-did-mount',
@@ -24,7 +26,8 @@ export default abstract class Block<Props extends Record<string, any> = any> {
 
         this._eventBus = new EventBus();
         this._meta = { tagName, props };
-        this._id = 1;
+        Block._lastId += 1;
+        this._id = Block._lastId;
         this._props = this.makePropsProxy(props as Props);
         this._children = this.makePropsProxy(children as Props);
         this.registerEvents();
@@ -162,14 +165,14 @@ export default abstract class Block<Props extends Record<string, any> = any> {
         const propsAndStubs: { [key: string]: any } = { ...props };
 
         Object.entries(this._children).forEach(([key, child]) => {
-            propsAndStubs[key] = `<div data-id="${child._id}"></div>`;
+            propsAndStubs[key] = `<div data-stub-id="${child._id}"></div>`;
         });
 
         const fragment = this.createDocumentElement('template') as HTMLTemplateElement;
         fragment.innerHTML = Handlebars.compile(template)(propsAndStubs);
 
         Object.values(this._children).forEach((child) => {
-            const stub = fragment.content.querySelector(`[data-id="${child._id}"]`);
+            const stub = fragment.content.querySelector(`[data-stub-id="${child._id}"]`);
             if (stub) {
                 stub.replaceWith(child.getContent());
             }

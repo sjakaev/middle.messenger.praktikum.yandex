@@ -22,5 +22,16 @@
                ]
             }
         ]
-    }
+    },
+    "overrides": [
+        {
+            "files": ["server.js", "server/**/*.js"],
+            "env": { "node": true, "browser": false },
+            "rules": {
+                "import/extensions": ["error", "ignorePackages"],
+                "import/no-unresolved": ["error", { "ignore": ["^node:"] }],
+                "max-params": ["error", 4]
+            }
+        }
+    ]
 }
