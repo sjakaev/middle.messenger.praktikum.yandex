@@ -11,7 +11,7 @@ Welcome to **Messenger** — a modern web application for messaging, developed u
  - A user-friendly and intuitive interface.
 
 ## 🚀 Live Demo
-Experience the application in action: [Messenger App](https://messenger-r.netlify.app/)
+Experience the application in action: [Messenger App](https://chat.llllllllllllllllllll.online/)
 
 ## 🎨 Design and UX
 The application's design follows best UX/UI practices and is available for viewing on [Figma](https://www.figma.com/file/xfAVIutsi8BjZiuCPgpHxC/Chat_external_link?type=design&mode=design&t=SRZHPtClDfLOcBxf-1)
@@ -63,8 +63,8 @@ The project ships with its own backend (`server.js`, `server/`) that replaces th
  - **HTTPS and SSL**: Ensuring secure data transmission.
 
 ## 🚧 Development and Deployment
- - **CI/CD**: Configured continuous integration and deployment via Netlify.
- - **Nginx**: Set up for serving static files and redirecting HTTP to HTTPS.
+ - **Docker**: The frontend and the backend are built into one image and run with Docker Compose.
+ - **Caddy**: Reverse proxy with automatic HTTPS in front of the app; REST API and WebSocket share one origin.
 
 ## 🔧 Installation and Running
 Clone the repository and install dependencies:
@@ -73,6 +73,7 @@ git clone https://github.com/sjakaev/middle.messenger.praktikum.yandex.git
 cd messenger.praktikum.yandex
 npm install
 ```
+Node.js 24+ is required (see `.nvmrc`).
 ### Scripts
 - `npm run dev` — Launches the frontend in development mode with hot reloading (run `npm run server` alongside it for the API).
 - `npm run server` — Runs the backend (and the built frontend from `dist`) on `PORT` (default 3000).
