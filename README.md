@@ -44,7 +44,10 @@ The application's design follows best UX/UI practices and is available for viewi
 - [**Husky**](https://typicode.github.io/husky/): Automating code checks before commits.
 
 ### Backend
-- [**Express.js**](https://expressjs.com/): Lightweight server for serving static files and handling API requests.
+The project ships with its own backend (`server.js`, `server/`) that replaces the Yandex Practicum API and keeps the same contract:
+- [**Express.js**](https://expressjs.com/): REST API under `/api/v2` (auth, users, chats, avatars) and static files.
+- [**ws**](https://github.com/websockets/ws): Real-time messaging at `/ws/chats/:userId/:chatId/:token`.
+- **SQLite** (built-in `node:sqlite`, Node.js 24+): Data is stored in `./data` (override with `DATA_DIR`).
 
 ### Testing
  - [**Mocha**](https://mochajs.org/): A feature-rich JavaScript test framework for running unit and integration tests.
@@ -71,11 +74,18 @@ cd messenger.praktikum.yandex
 npm install
 ```
 ### Scripts
-- `npm run dev` — Launches in development mode with hot reloading.
+- `npm run dev` — Launches the frontend in development mode with hot reloading (run `npm run server` alongside it for the API).
+- `npm run server` — Runs the backend (and the built frontend from `dist`) on `PORT` (default 3000).
 - `npm run build` — Builds an optimized production version.
 - `npm start` — Runs the built application.
 - `npm run test` — Runs tests with coverage report generation.
 - `npm run lint` — Checks code for compliance with standards.
+
+### Docker
+```
+docker compose up -d --build
+```
+The app listens on `127.0.0.1:3000` (change with `PORT`), data is kept in the `messenger-data` volume. Put it behind a reverse proxy with HTTPS and WebSocket upgrade support.
 
 ## 📫 Contact Me
 I am open to opportunities and collaboration. Contact me via email: r.sjakaev@gmail.com or through [LinkedIn](https://www.linkedin.com/in/siakaev/).
