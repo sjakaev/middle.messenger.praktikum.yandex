@@ -1,0 +1,11 @@
+services:
+  messenger:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    volumes:
+      - messenger-data:/data
+
+volumes:
+  messenger-data:
