@@ -1,10 +1,12 @@
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import db from './db.js';
+import { addMessage, getMessages, getStubReply } from './friends.js';
 
 const TOKEN_TTL_MS = 60 * 1000;
 const OLD_MESSAGES_LIMIT = 20;
 const MAX_MESSAGE_LENGTH = 4000;
+const STUB_REPLY_DELAY_MS = 1500;
 const SOCKET_PATH = /^\/ws\/chats\/(\d+)\/(\d+)\/([a-f0-9]+)$/;
 
 const socketTokens = new Map();
@@ -45,14 +47,18 @@ const markRead = db.prepare(`
 `);
 
 function sendOldMessages(socket, offset) {
-    const messages = db.prepare(`
-        SELECT id, chat_id, user_id, content, time, 'message' AS type
-        FROM messages WHERE chat_id = ? ORDER BY id DESC LIMIT ? OFFSET ?
-    `).all(socket.chatId, OLD_MESSAGES_LIMIT, Number(offset) || 0);
+    const messages = getMessages(socket.chatId, OLD_MESSAGES_LIMIT, Number(offset) || 0);
     if (messages.length) {
         markRead.run(messages[0].id, socket.chatId, socket.userId);
     }
     socket.send(JSON.stringify(messages));
+}
+
+function deliver(message) {
+    chatSockets.get(message.chat_id)?.forEach((client) => {
+        client.send(JSON.stringify(message));
+        markRead.run(message.id, client.chatId, client.userId);
+    });
 }
 
 function broadcastMessage(socket, content) {
@@ -60,21 +66,26 @@ function broadcastMessage(socket, content) {
     if (!text) {
         return;
     }
-    const time = new Date().toISOString();
-    const { lastInsertRowid } = db
-        .prepare('INSERT INTO messages (chat_id, user_id, content, time) VALUES (?, ?, ?, ?)')
-        .run(socket.chatId, socket.userId, text, time);
-    const message = JSON.stringify({
-        id: Number(lastInsertRowid),
-        chat_id: socket.chatId,
-        user_id: socket.userId,
-        content: text,
-        time,
-        type: 'message',
-    });
+    deliver(addMessage(socket.chatId, socket.userId, text));
+
+    const stubReply = getStubReply(socket.chatId, socket.userId);
+    if (stubReply) {
+        socket.send(JSON.stringify({ type: 'typing', user_id: stubReply.userId }));
+        setTimeout(() => {
+            deliver(addMessage(socket.chatId, stubReply.userId, stubReply.content));
+        }, STUB_REPLY_DELAY_MS);
+    }
+}
+
+// Tells the other participants that this user is typing; nothing is stored.
+function broadcastTyping(socket) {
+    const user = db.prepare('SELECT login, display_name FROM users WHERE id = ?')
+        .get(socket.userId);
+    const event = JSON.stringify({ type: 'typing', user_id: socket.userId, user });
     chatSockets.get(socket.chatId)?.forEach((client) => {
-        client.send(message);
-        markRead.run(lastInsertRowid, client.chatId, client.userId);
+        if (client.userId !== socket.userId) {
+            client.send(event);
+        }
     });
 }
 
@@ -91,6 +102,8 @@ function handleMessage(socket, raw) {
         broadcastMessage(socket, data.content);
     } else if (data.type === 'get old') {
         sendOldMessages(socket, data.content);
+    } else if (data.type === 'typing') {
+        broadcastTyping(socket);
     } else if (data.type === 'ping') {
         socket.send(JSON.stringify({ type: 'pong' }));
     }
