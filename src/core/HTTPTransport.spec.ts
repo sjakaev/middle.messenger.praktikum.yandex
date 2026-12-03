@@ -12,7 +12,7 @@ describe('HTTPTransport', () => {
     let xhr: SinonFakeXMLHttpRequestStatic;
     let http: HTTPTransport;
     const requests: SinonFakeXMLHttpRequest[] = [];
-    const API_URL = 'https://ya-praktikum.tech/api/v2';
+    const API_URL = '/api/v2';
 
     beforeEach(() => {
         xhr = sinon.useFakeXMLHttpRequest();
@@ -40,7 +40,7 @@ describe('HTTPTransport', () => {
             const path = '/user';
             http.get(`${path}`, {});
             const [request] = requests;
-            expect(request.url).to.equal(`${API_URL}${path}?`);
+            expect(request.url).to.equal(`${API_URL}${path}`);
         });
     });
 

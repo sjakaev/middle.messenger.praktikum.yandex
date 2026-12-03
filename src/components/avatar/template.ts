@@ -1,6 +1,6 @@
 const tpl = `
     <div class="avatar">
-        <img class="avatar__image" src={{src}} alt="avatar" />
+        <img class="avatar__image" src="{{src}}" alt="avatar" />
         <input
             class="avatar__input"
             name="avatar"
@@ -12,7 +12,7 @@ const tpl = `
     </div>
     {{#if displayName}}
         <div class="avatar__name-wrapper">
-            <p class="avatar__name">{{{ displayName }}}</p>
+            <p class="avatar__name">{{ displayName }}</p>
         </div>
     {{/if}}
 `;

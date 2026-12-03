@@ -17,9 +17,11 @@ export interface IChatListItem {
     avatar: string;
     created_by: number;
     id: number;
-    last_message: ILastMessageInfo;
+    last_message: ILastMessageInfo | null;
     title: string;
     unread_count: number;
+    avatarUrl?: string;
+    lastMessageTime?: string;
 }
 
 export interface IChatList {

@@ -2,10 +2,10 @@ const tmp = `
     <div class="chat-window-header">
         <div class="chat-window-header__title-wrapper">
             <p class="chat-window-header__title">
-                {{{ chatName }}}
+                {{ chatName }}
             </p>
             <p class="chat-window-header__users">
-                users: {{{ usersFormattedString }}}
+                users: {{ usersFormattedString }}
             </p>
         </div>
         {{{ userSettingsButton }}}
