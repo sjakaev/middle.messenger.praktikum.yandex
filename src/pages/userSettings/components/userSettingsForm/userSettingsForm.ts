@@ -12,6 +12,7 @@ import {
     nameValidation,
     phoneValidation,
     displayNameValidation,
+    optional,
 } from '../../../../utils/validation.ts';
 
 const setAttributeValue = (event: Event) => {
@@ -22,7 +23,7 @@ const setAttributeValue = (event: Event) => {
 };
 
 const validateMail = () => {
-    userSettingsMail.validateInput(emailValidation);
+    userSettingsMail.validateInput(optional(emailValidation));
 };
 
 const validateLogin = () => {
@@ -30,19 +31,19 @@ const validateLogin = () => {
 };
 
 const validateFirstName = () => {
-    userSettingsFirstName.validateInput(nameValidation);
+    userSettingsFirstName.validateInput(optional(nameValidation));
 };
 
 const validateSecondName = () => {
-    userSettingsSecondName.validateInput(nameValidation);
+    userSettingsSecondName.validateInput(optional(nameValidation));
 };
 
 const validatePhone = () => {
-    userSettingsPhoneNumber.validateInput(phoneValidation);
+    userSettingsPhoneNumber.validateInput(optional(phoneValidation));
 };
 
 const validateDisplayName = () => {
-    userSettingsDisplayName.validateInput(displayNameValidation);
+    userSettingsDisplayName.validateInput(optional(displayNameValidation));
 };
 
 const userSettingsMail = new Input('div', {

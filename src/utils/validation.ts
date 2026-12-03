@@ -1,3 +1,10 @@
+// eslint-disable-next-line no-unused-vars
+type Validator = (value: string) => string | false;
+
+export const optional = (validator: Validator): Validator => (value) => (
+    value ? validator(value) : false
+);
+
 export const emailValidation = (value: string) => {
     const emailPattern = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+$/;
     if (!emailPattern.test(value)) {
@@ -23,9 +30,11 @@ export const displayNameValidation = (value: string) => {
 };
 
 export const passwordValidation = (value: string) => {
-    const passwordPattern = /^(?=.*[A-Z])(?=.*\d).{8,40}$/;
-    if (!passwordPattern.test(value)) {
-        return 'Invalid password format';
+    if (!value) {
+        return 'Password cannot be empty';
+    }
+    if (value.length > 100) {
+        return 'Password is too long';
     }
     return false;
 };

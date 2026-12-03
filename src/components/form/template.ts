@@ -6,6 +6,7 @@ const tpl = `
     {{{ inputPhone }}}
     {{{ inputPassword }}}
     {{{ inputRepeatPassword }}}
+    {{{ selectGender }}}
     {{{ inputChatSearch}}}
     {{{ inputSendMessage}}}
     {{{ userSettingsMail }}}
