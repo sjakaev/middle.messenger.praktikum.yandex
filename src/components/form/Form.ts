@@ -1,7 +1,7 @@
 import template from './template.ts';
 import Block from '../../core/Block.ts';
 import {
-    Input, Button,
+    Input, Button, Select,
 } from '../index.ts';
 
 export interface IFormProps {
@@ -13,6 +13,7 @@ export interface IFormProps {
     inputPhone?: Input,
     inputPassword?: Input,
     inputRepeatPassword?: Input,
+    selectGender?: Select,
     inputChatSearc?: Input,
     inputSendMessag?: Input,
     userSettingsMail?: Input,

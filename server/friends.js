@@ -1,0 +1,127 @@
+import crypto from 'node:crypto';
+import db from './db.js';
+import { hashPassword } from './auth.js';
+
+// Demo contacts every user gets, so the contact list is never empty.
+const STUBS = [
+    {
+        login: 'demo-cat',
+        displayName: 'Cat (demo)',
+        avatar: '/default/neutral-1.jpg',
+        welcome: 'Meow! I am a demo contact. Write me something.',
+        reply: 'Meow. I am only a stub and cannot really answer yet.',
+    },
+    {
+        login: 'demo-bag',
+        displayName: 'Bag Guy (demo)',
+        avatar: '/default/neutral-4.jpg',
+        welcome: 'Hi! I am a demo contact too. Add real friends by their login.',
+        reply: 'I am a stub with a bag on my head, a real answer will not come.',
+    },
+];
+
+const stubReplies = new Map();
+
+// Every message carries its author, so clients can show a name and an avatar.
+const MESSAGE_QUERY = `
+    SELECT m.id, m.chat_id, m.user_id, m.content, m.time,
+        u.login, u.display_name, u.avatar
+    FROM messages m JOIN users u ON u.id = m.user_id
+`;
+
+const toMessage = (row) => ({
+    id: row.id,
+    chat_id: row.chat_id,
+    user_id: row.user_id,
+    content: row.content,
+    time: row.time,
+    type: 'message',
+    user: { login: row.login, display_name: row.display_name, avatar: row.avatar },
+});
+
+export function getMessages(chatId, limit, offset) {
+    return db
+        .prepare(`${MESSAGE_QUERY} WHERE m.chat_id = ? ORDER BY m.id DESC LIMIT ? OFFSET ?`)
+        .all(chatId, limit, offset)
+        .map(toMessage);
+}
+
+export function addMessage(chatId, userId, content) {
+    const { lastInsertRowid } = db
+        .prepare('INSERT INTO messages (chat_id, user_id, content, time) VALUES (?, ?, ?, ?)')
+        .run(chatId, userId, content, new Date().toISOString());
+    return toMessage(db.prepare(`${MESSAGE_QUERY} WHERE m.id = ?`).get(lastInsertRowid));
+}
+
+export function findDirectChatId(userId, friendId) {
+    return db.prepare(`
+        SELECT c.id FROM chats c
+        JOIN chat_users a ON a.chat_id = c.id AND a.user_id = ?
+        JOIN chat_users b ON b.chat_id = c.id AND b.user_id = ?
+        WHERE c.is_direct = 1
+    `).get(userId, friendId)?.id;
+}
+
+export function ensureDirectChat(userId, friendId) {
+    const existing = findDirectChatId(userId, friendId);
+    if (existing) {
+        return { chatId: existing, created: false };
+    }
+    const { lastInsertRowid } = db
+        .prepare("INSERT INTO chats (title, created_by, is_direct) VALUES ('', ?, 1)")
+        .run(userId);
+    const chatId = Number(lastInsertRowid);
+    const addMember = db.prepare('INSERT INTO chat_users (chat_id, user_id) VALUES (?, ?)');
+    addMember.run(chatId, userId);
+    addMember.run(chatId, friendId);
+    return { chatId, created: true };
+}
+
+export function isDirectChat(chatId) {
+    return Boolean(db.prepare('SELECT is_direct FROM chats WHERE id = ?').get(chatId)?.is_direct);
+}
+
+export function befriendStubs(userId) {
+    stubReplies.forEach((_reply, stubId) => {
+        const stub = STUBS.find((item) => item.id === stubId);
+        const { chatId, created } = ensureDirectChat(stubId, userId);
+        if (created) {
+            addMessage(chatId, stubId, stub.welcome);
+        }
+    });
+}
+
+// The canned answer of a demo contact, if the chat is a direct chat with one.
+export function getStubReply(chatId, senderId) {
+    if (!isDirectChat(chatId)) {
+        return null;
+    }
+    const stub = db
+        .prepare('SELECT user_id FROM chat_users WHERE chat_id = ? AND user_id != ?')
+        .get(chatId, senderId);
+    const content = stubReplies.get(stub?.user_id);
+    return content ? { userId: stub.user_id, content } : null;
+}
+
+function seedStubs() {
+    STUBS.forEach((stub) => {
+        db.prepare(`
+            INSERT OR IGNORE INTO users (login, display_name, avatar, password_hash)
+            VALUES (?, ?, ?, ?)
+        `).run(
+            stub.login,
+            stub.displayName,
+            stub.avatar,
+            hashPassword(crypto.randomBytes(32).toString('hex')),
+        );
+        // eslint-disable-next-line no-param-reassign
+        stub.id = db.prepare('SELECT id FROM users WHERE login = ?').get(stub.login).id;
+        stubReplies.set(stub.id, stub.reply);
+    });
+
+    db.prepare('SELECT id FROM users').all()
+        .filter(({ id }) => !stubReplies.has(id))
+        .forEach(({ id }) => befriendStubs(id));
+}
+
+seedStubs();

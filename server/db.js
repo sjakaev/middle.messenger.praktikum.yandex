@@ -15,14 +15,15 @@ db.exec(`
 
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        first_name TEXT NOT NULL,
-        second_name TEXT NOT NULL,
+        first_name TEXT,
+        second_name TEXT,
         display_name TEXT,
         login TEXT NOT NULL UNIQUE,
-        email TEXT NOT NULL UNIQUE,
-        phone TEXT NOT NULL,
+        email TEXT UNIQUE,
+        phone TEXT,
         avatar TEXT,
-        password_hash TEXT NOT NULL
+        password_hash TEXT NOT NULL,
+        gender TEXT CHECK (gender IN ('male', 'female'))
     );
 
     CREATE TABLE IF NOT EXISTS sessions (
@@ -35,7 +36,8 @@ db.exec(`
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         title TEXT NOT NULL,
         avatar TEXT,
-        created_by INTEGER NOT NULL REFERENCES users(id)
+        created_by INTEGER NOT NULL REFERENCES users(id),
+        is_direct INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS chat_users (
@@ -56,5 +58,54 @@ db.exec(`
 
     CREATE INDEX IF NOT EXISTS messages_chat_idx ON messages (chat_id, id);
 `);
+
+// Registration needs only login and password now: older databases still have
+// NOT NULL on the profile columns, so rebuild the users table without it.
+const emailColumn = db.prepare('PRAGMA table_info(users)').all()
+    .find((column) => column.name === 'email');
+if (emailColumn.notnull) {
+    db.exec(`
+        PRAGMA foreign_keys = OFF;
+        BEGIN;
+        CREATE TABLE users_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            first_name TEXT,
+            second_name TEXT,
+            display_name TEXT,
+            login TEXT NOT NULL UNIQUE,
+            email TEXT UNIQUE,
+            phone TEXT,
+            avatar TEXT,
+            password_hash TEXT NOT NULL
+        );
+        INSERT INTO users_new
+            SELECT id, first_name, second_name, display_name, login, email, phone, avatar,
+                password_hash
+            FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+        COMMIT;
+        PRAGMA foreign_keys = ON;
+    `);
+}
+
+// Gender is optional and only picks the pool for the generated avatar.
+const hasGender = db.prepare('PRAGMA table_info(users)').all()
+    .some((column) => column.name === 'gender');
+if (!hasGender) {
+    db.exec(`
+        ALTER TABLE users ADD COLUMN gender TEXT CHECK (gender IN ('male', 'female'));
+        -- Users registered before generated avatars get one of the 4 neutral ones.
+        UPDATE users SET avatar = '/default/neutral-' || (abs(random()) % 4 + 1) || '.jpg'
+        WHERE avatar IS NULL;
+    `);
+}
+
+// A direct chat is a chat of exactly two friends; it is how contacts are stored.
+const hasDirectFlag = db.prepare('PRAGMA table_info(chats)').all()
+    .some((column) => column.name === 'is_direct');
+if (!hasDirectFlag) {
+    db.exec('ALTER TABLE chats ADD COLUMN is_direct INTEGER NOT NULL DEFAULT 0');
+}
 
 export default db;

@@ -1,22 +1,57 @@
 .chat-message {
     display: flex;
-    flex-direction: column;
+    justify-content: flex-end;
     align-items: flex-end;
+    gap: 8px;
     width: 100%;
+    margin-bottom: 7px;
+
+    &_type_responce {
+        justify-content: flex-start;
+    }
+
+    &__avatar {
+        flex: 0 0 auto;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background-color: #EFEFEF;
+        object-fit: cover;
+    }
+
+    &__body {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        max-width: 500px;
+    }
+
+    &__time {
+        display: block;
+        margin-top: 3px;
+        color: rgb(0 0 0 / 45%);
+        font-size: 10px;
+        line-height: 12px;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    &__author {
+        margin: 0 0 3px 4px;
+        color: var(--color-text-light);
+        font-size: 11px;
+        font-weight: 600;
+    }
 
     &__element {
-        display: flex;
         width: fit-content;
-        max-width: 500px;
         padding: 11px;
         background-color: #E4EDFD;
         border-radius: 12px 12px 0;
-        flex-flow: column wrap;
-        margin-bottom: 7px;
+        overflow-wrap: anywhere;
 
         &_type_responce {
             background-color: greenyellow;
-            align-self: flex-start;
             border-radius: 12px 12px 12px 0;
         }
     }

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import multer from 'multer';
 import db, { UPLOADS_DIR } from './db.js';
@@ -6,8 +8,19 @@ import {
     hashPassword, verifyPassword, getSessionUserId, startSession, endSession, requireAuth,
 } from './auth.js';
 import { issueSocketToken, closeChatSockets } from './ws.js';
+import { befriendStubs, ensureDirectChat, isDirectChat } from './friends.js';
 
-const USER_FIELDS = 'id, first_name, second_name, display_name, login, email, phone, avatar';
+const USER_FIELDS = `id, first_name, second_name, display_name, login, email, phone, avatar,
+    gender`;
+const DEFAULT_AVATARS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'avatars');
+// Files in server/avatars: a user gets a random one from the pool of their gender.
+const DEFAULT_AVATAR_COUNTS = { male: 3, female: 3, neutral: 4 };
+const GENDERS = ['male', 'female'];
+
+function pickDefaultAvatar(gender) {
+    const pool = GENDERS.includes(gender) ? gender : 'neutral';
+    return `/default/${pool}-${crypto.randomInt(DEFAULT_AVATAR_COUNTS[pool]) + 1}.jpg`;
+}
 const IMAGE_EXTENSIONS = {
     'image/png': '.png',
     'image/jpeg': '.jpg',
@@ -21,7 +34,7 @@ const PATTERNS = {
     login: /^(?=.*[A-Za-z])[A-Za-z0-9_-]{3,20}$/,
     email: /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+$/,
     phone: /^\+?\d{10,15}$/,
-    password: /^(?=.*[A-Z])(?=.*\d).{8,40}$/,
+    password: /^.{1,100}$/s,
 };
 
 class ApiError extends Error {
@@ -31,14 +44,22 @@ class ApiError extends Error {
     }
 }
 
-function validate(body, fields) {
-    fields.forEach((field) => {
+function validate(body, required, optional = []) {
+    required.forEach((field) => {
         const value = body?.[field];
         if (typeof value !== 'string' || !PATTERNS[field].test(value)) {
             throw new ApiError(400, `${field} is not valid`);
         }
     });
+    optional.forEach((field) => {
+        const value = body?.[field];
+        if (value && (typeof value !== 'string' || !PATTERNS[field].test(value))) {
+            throw new ApiError(400, `${field} is not valid`);
+        }
+    });
 }
+
+const OPTIONAL_PROFILE_FIELDS = ['first_name', 'second_name', 'email', 'phone'];
 
 function rethrowUniqueViolation(error) {
     if (String(error.message).includes('UNIQUE')) {
@@ -60,6 +81,12 @@ function requireMembership(chatId, userId) {
         throw new ApiError(403, 'No chat');
     }
     return membership;
+}
+
+function requireGroupChat(chatId) {
+    if (isDirectChat(chatId)) {
+        throw new ApiError(400, 'Not available for a chat with a friend');
+    }
 }
 
 function toUserIds(users) {
@@ -98,6 +125,7 @@ const api = express.Router();
 
 api.use(express.json());
 
+api.use('/resources/default', express.static(DEFAULT_AVATARS_DIR, { maxAge: '7d' }));
 api.use('/resources', express.static(UPLOADS_DIR, {
     setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
 }));
@@ -105,17 +133,35 @@ api.use('/resources', express.static(UPLOADS_DIR, {
 // --- auth ---
 
 api.post('/auth/signup', (req, res) => {
-    validate(req.body, ['first_name', 'second_name', 'login', 'email', 'phone', 'password']);
+    validate(req.body, ['login', 'password'], OPTIONAL_PROFILE_FIELDS);
     const {
         first_name: firstName, second_name: secondName, login, email, phone, password,
     } = req.body;
+    const gender = req.body.gender || null;
+    if (gender && !GENDERS.includes(gender)) {
+        throw new ApiError(400, 'gender is not valid');
+    }
 
     try {
         const { lastInsertRowid } = db.prepare(`
-            INSERT INTO users (first_name, second_name, login, email, phone, password_hash)
-            VALUES (?, ?, ?, ?, ?, ?)
-        `).run(firstName, secondName, login, email, phone, hashPassword(password));
+            INSERT INTO users (
+                first_name, second_name, display_name, login, email, phone, password_hash,
+                gender, avatar
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+            firstName || null,
+            secondName || null,
+            login,
+            login,
+            email || null,
+            phone || null,
+            hashPassword(password),
+            gender,
+            pickDefaultAvatar(gender),
+        );
         const id = Number(lastInsertRowid);
+        befriendStubs(id);
         startSession(req, res, id);
         res.json({ id });
     } catch (error) {
@@ -151,7 +197,7 @@ api.get('/auth/user', (req, res) => {
 // --- user ---
 
 api.put('/user/profile', (req, res) => {
-    validate(req.body, ['first_name', 'second_name', 'login', 'email', 'phone']);
+    validate(req.body, ['login'], OPTIONAL_PROFILE_FIELDS);
     const {
         first_name: firstName, second_name: secondName, display_name: displayName,
         login, email, phone,
@@ -163,12 +209,12 @@ api.put('/user/profile', (req, res) => {
             SET first_name = ?, second_name = ?, display_name = ?, login = ?, email = ?, phone = ?
             WHERE id = ?
         `).run(
-            firstName,
-            secondName,
+            firstName || null,
+            secondName || null,
             String(displayName ?? '').slice(0, 40),
             login,
-            email,
-            phone,
+            email || null,
+            phone || null,
             req.userId,
         );
     } catch (error) {
@@ -217,7 +263,7 @@ api.get('/chats', (req, res) => {
         LEFT JOIN messages lm
             ON lm.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id)
         LEFT JOIN users u ON u.id = lm.user_id
-        WHERE cu.user_id = ? AND c.title LIKE ? ESCAPE '\\'
+        WHERE cu.user_id = ? AND c.is_direct = 0 AND c.title LIKE ? ESCAPE '\\'
         ORDER BY COALESCE(lm.id, 0) DESC, c.id DESC
     `).all(req.userId, `%${String(req.query.title ?? '').replace(/[%_\\]/g, '\\$&')}%`);
 
@@ -284,6 +330,7 @@ api.get('/chats/:id/users', (req, res) => {
 api.put('/chats/users', (req, res) => {
     const chatId = Number(req.body?.chatId);
     requireMembership(chatId, req.userId);
+    requireGroupChat(chatId);
     const insert = db.prepare(`
         INSERT OR IGNORE INTO chat_users (chat_id, user_id)
         SELECT ?, id FROM users WHERE id = ?
@@ -299,6 +346,7 @@ api.put('/chats/users', (req, res) => {
 api.delete('/chats/users', (req, res) => {
     const chatId = Number(req.body?.chatId);
     const { role } = requireMembership(chatId, req.userId);
+    requireGroupChat(chatId);
     const userIds = toUserIds(req.body.users);
     const removesOnlySelf = userIds.every((userId) => userId === req.userId);
     if (role !== 'admin' && !removesOnlySelf) {
@@ -314,9 +362,54 @@ api.delete('/chats/users', (req, res) => {
     res.json('OK');
 });
 
+// --- friends ---
+
+api.get('/friends', (req, res) => {
+    const rows = db.prepare(`
+        SELECT c.id AS chat_id, u.id, u.login, u.display_name, u.avatar,
+            (SELECT COUNT(*) FROM messages m
+             WHERE m.chat_id = c.id AND m.id > me.last_read_id AND m.user_id != me.user_id
+            ) AS unread_count,
+            lm.content AS lm_content, lm.time AS lm_time
+        FROM chat_users me
+        JOIN chats c ON c.id = me.chat_id AND c.is_direct = 1
+        JOIN chat_users other ON other.chat_id = c.id AND other.user_id != me.user_id
+        JOIN users u ON u.id = other.user_id
+        LEFT JOIN messages lm
+            ON lm.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id)
+        WHERE me.user_id = ?
+        ORDER BY COALESCE(lm.id, 0) DESC, c.id DESC
+    `).all(req.userId);
+
+    res.json(rows.map((row) => ({
+        chat_id: row.chat_id,
+        user: {
+            id: row.id,
+            login: row.login,
+            display_name: row.display_name,
+            avatar: row.avatar,
+        },
+        unread_count: row.unread_count,
+        last_message: row.lm_time ? { content: row.lm_content, time: row.lm_time } : null,
+    })));
+});
+
+api.post('/friends', (req, res) => {
+    const friend = db.prepare('SELECT id FROM users WHERE login = ?')
+        .get(String(req.body?.login ?? '').trim());
+    if (!friend) {
+        throw new ApiError(404, 'User not found');
+    }
+    if (friend.id === req.userId) {
+        throw new ApiError(400, 'You cannot add yourself');
+    }
+    res.json({ chat_id: ensureDirectChat(req.userId, friend.id).chatId });
+});
+
 api.put('/chats/avatar', upload, (req, res) => {
     const chatId = Number(req.body?.chatId);
     requireMembership(chatId, req.userId);
+    requireGroupChat(chatId);
     db.prepare('UPDATE chats SET avatar = ? WHERE id = ?').run(requireFile(req), chatId);
     const chat = db.prepare('SELECT id, title, avatar, created_by FROM chats WHERE id = ?')
         .get(chatId);

@@ -9,7 +9,9 @@ import chatSettingsIcon from '../../../assets/chat-settings.svg';
 import { IUser } from '../IChat.ts';
 import {
     formatUserList,
+    refreshActiveLists,
 } from '../utils.ts';
+import { getResourceUrl } from '../../../api/config.ts';
 import { IChatWindowHeader } from './IChatWindowHeader.ts';
 
 const handlerUserSettingsClick = (event: Event) => {
@@ -62,8 +64,34 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
             userSettingsButton,
             addUsersButton,
             deleteUsersButton,
+            events: {
+                change: (event: Event) => this.handlerAvatarChange(event),
+            },
         });
     }
+
+    handlerAvatarChange = async (event: Event) => {
+        const input = event.target as HTMLInputElement;
+        const file = input.files?.[0];
+        if (!file || !input.classList.contains('chat-window-header__avatar-input')) {
+            return;
+        }
+        try {
+            const data = new FormData();
+            data.append('chatId', String(this._props.chatId));
+            data.append('avatar', file);
+
+            const response: any = await chatApi.uploadChatAvatar(data);
+            this.setProps({
+                ...this._props,
+                avatarUrl: getResourceUrl(response.response.avatar),
+            });
+            refreshActiveLists();
+        } catch (error: any) {
+            // eslint-disable-next-line
+            alert(error?.reason || 'Error changing chat avatar');
+        }
+    };
 
     handlerAddUsersButtonClick = async (event: Event) => {
         event.preventDefault();

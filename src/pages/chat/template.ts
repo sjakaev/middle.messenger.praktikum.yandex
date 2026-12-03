@@ -5,7 +5,10 @@ const tmp = `
                 <div class="chat__user-settings">
                     {{{ userSettingsButton }}}
                 </div>
-                {{{ chatSearch }}}
+                {{{ addFriend }}}
+                <h2 class="chat__section-title">Contacts</h2>
+                {{{ contactList }}}
+                <h2 class="chat__section-title">Group chats</h2>
                 {{{ chatList }}}
                 {{{ buttonCreateNewChat }}}
                 {{{ buttonDeleteChat }}}
@@ -16,7 +19,7 @@ const tmp = `
                 {{{ chatWindowBody }}}
                 {{{ messageSendForm }}}
             {{else}}
-                <p class="chat__default-text ">Select a chat to send a message</p>
+                <p class="chat__default-text ">Select a contact or a chat to send a message</p>
             {{/if}}
             </div>
         </div>

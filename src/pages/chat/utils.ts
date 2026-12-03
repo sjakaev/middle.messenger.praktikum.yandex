@@ -1,11 +1,13 @@
 import Router from '../../core/Router.ts';
 import './MessageSendForm/messageSendForm.scss';
-import './ChatSearch/chatSearch.scss';
 import './ChatList/chatList.scss';
 import './ChatWindowHeader/chatWindowHeader.scss';
 import './ChatWindowBody/chatWindowBody.scss';
 import chatApi from '../../api/chatApi.ts';
 import authApi from '../../api/authApi.ts';
+import friendsApi from '../../api/friendsApi.ts';
+import { formatListTime } from '../../utils/formatTime.ts';
+import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import { IChat, IUser } from './IChat.ts';
 import Message from './Message/Message.ts';
 import { getResourceUrl, getChatSocketUrl } from '../../api/config.ts';
@@ -14,16 +16,7 @@ export function formatUserList(userList: Array<IUser> | undefined) {
     return userList?.map((user: IUser) => `${user.login} (id: ${user.id})`).join(', ');
 }
 
-const formatTime = (time?: string) => {
-    if (!time) {
-        return '';
-    }
-    const date = new Date(time);
-    const isToday = date.toDateString() === new Date().toDateString();
-    return isToday
-        ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        : date.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
-};
+const formatUnread = (count: number) => (count > 99 ? '99+' : String(count));
 
 const showError = (error: any) => {
     // eslint-disable-next-line
@@ -31,6 +24,33 @@ const showError = (error: any) => {
     // eslint-disable-next-line
     alert(error?.reason || 'Something went wrong');
 };
+
+const LISTS_REFRESH_INTERVAL_MS = 5000;
+let activeChatId: number | null = null;
+let activeChatIsDirect = false;
+let listsRefreshTimer: ReturnType<typeof setInterval> | null = null;
+
+export async function loadContacts(contactList: any) {
+    try {
+        const response: any = await friendsApi.getFriends();
+
+        contactList.setProps({
+            items: response.response.map((friend: any) => ({
+                id: friend.chat_id,
+                title: friend.user.display_name || friend.user.login,
+                avatarUrl: getResourceUrl(friend.user.avatar),
+                lastMessage: friend.last_message?.content,
+                lastMessageTime: formatListTime(friend.last_message?.time),
+                unread_count: friend.unread_count,
+                unreadText: formatUnread(friend.unread_count),
+                isActive: friend.chat_id === activeChatId,
+            })),
+        });
+    } catch (error) {
+        // eslint-disable-next-line
+        console.log('error: ', error);
+    }
+}
 
 export async function componentInit(сhatList: any) {
     try {
@@ -40,8 +60,10 @@ export async function componentInit(сhatList: any) {
         сhatList.setProps({
             items: chats.map((chat) => ({
                 ...chat,
+                isActive: chat.id === activeChatId,
+                unreadText: formatUnread(chat.unread_count),
                 avatarUrl: getResourceUrl(chat.avatar),
-                lastMessageTime: formatTime(chat.last_message?.time),
+                lastMessageTime: formatListTime(chat.last_message?.time),
             })),
         });
     } catch (error: any) {
@@ -53,6 +75,27 @@ export async function componentInit(сhatList: any) {
         console.log('error: ', error);
     }
 }
+
+const refreshLists = (chatPage: any) => Promise.all([
+    componentInit(chatPage._children.chatList),
+    loadContacts(chatPage._children.contactList),
+]);
+
+export const refreshActiveLists = () => (activeChatPage ? refreshLists(activeChatPage) : null);
+
+// Other chats have no open socket, so their unread counters are polled.
+export const startListsRefresh = (chatPage: any) => {
+    activeChatId = null;
+    if (listsRefreshTimer) {
+        clearInterval(listsRefreshTimer);
+    }
+    refreshLists(chatPage);
+    listsRefreshTimer = setInterval(() => {
+        if (window.location.pathname === '/messenger') {
+            refreshLists(chatPage);
+        }
+    }, LISTS_REFRESH_INTERVAL_MS);
+};
 
 export function getChatById(userChats: IChat[], chatId: number) {
     return userChats.find((chat: IChat) => chat.id === chatId);
@@ -68,7 +111,46 @@ const PING_INTERVAL_MS = 30000;
 let activeSocket: WebSocket | null = null;
 let activeChatPage: any = null;
 
+const TYPING_SEND_INTERVAL_MS = 2000;
+const TYPING_VISIBLE_MS = 3500;
+let lastTypingSentAt = 0;
+let typingHideTimer: ReturnType<typeof setTimeout> | null = null;
+
+const hideTyping = () => {
+    document.querySelector('.chat-window-body__typing')
+        ?.classList.remove('chat-window-body__typing_visible');
+};
+
+// Shows the dots until the other side stops typing or its message arrives.
+const showTyping = (event: any) => {
+    const indicator = document.querySelector('.chat-window-body__typing');
+    const name = indicator?.querySelector('.chat-window-body__typing-name');
+    if (!indicator || !name) {
+        return;
+    }
+    name.textContent = activeChatIsDirect
+        ? ''
+        : event.user?.display_name || event.user?.login || '';
+    indicator.classList.add('chat-window-body__typing_visible');
+
+    if (typingHideTimer) {
+        clearTimeout(typingHideTimer);
+    }
+    typingHideTimer = setTimeout(hideTyping, TYPING_VISIBLE_MS);
+};
+
+export const notifyTyping = () => {
+    const now = Date.now();
+    if (activeSocket?.readyState !== WebSocket.OPEN
+        || now - lastTypingSentAt < TYPING_SEND_INTERVAL_MS) {
+        return;
+    }
+    lastTypingSentAt = now;
+    activeSocket.send(JSON.stringify({ type: 'typing' }));
+};
+
 const closeActiveSocket = () => {
+    hideTyping();
     activeSocket?.close();
     activeSocket = null;
 };
@@ -101,6 +183,7 @@ export const deleteChat = async (event: Event, сhatList: any) => {
         await chatApi.deleteChat({ chatId });
         if (activeChatPage?._props.activeChat?.id === Number(chatId)) {
             closeActiveSocket();
+            activeChatId = null;
             activeChatPage.setProps({ activeChat: undefined });
         }
         await componentInit(сhatList);
@@ -114,11 +197,19 @@ export const sendMessage = (content: string) => {
         return false;
     }
     activeSocket.send(JSON.stringify({ content, type: 'message' }));
+    lastTypingSentAt = 0;
     return true;
 };
 
+// In group chats messages of other people are signed with a name and an avatar.
 const renderMessage = (message: any, userId: number) => {
-    new Message(message, message.user_id !== userId).addMessage();
+    const isResponse = message.user_id !== userId;
+    const author = isResponse && !activeChatIsDirect ? {
+        name: message.user?.display_name || message.user?.login || 'Unknown',
+        avatarUrl: getResourceUrl(message.user?.avatar) || defaultAvatarIcon,
+    } : undefined;
+
+    new Message(message, isResponse, author).addMessage();
 };
 
 const socketСonnection = async (chatId: number, token: string, chatPage: any) => {
@@ -165,12 +256,18 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
 
         if (Array.isArray(data)) {
             data.reverse().forEach((message: any) => renderMessage(message, userId));
+        } else if (data.type === 'typing') {
+            showTyping(data);
+            return;
         } else if (data.type === 'message') {
+            if (data.user_id !== userId) {
+                hideTyping();
+            }
             renderMessage(data, userId);
         } else {
             return;
         }
-        componentInit(chatPage._children.chatList);
+        refreshLists(chatPage);
     });
 };
 
@@ -179,42 +276,73 @@ const getToken = async (chatId: number) => {
     return response.response.token;
 };
 
-const getChatAndUsers = async (chatId: string) => {
-    const responseGetChatUsers: any = await chatApi.getChatUsers(Number(chatId));
-    const responseGetChats = await chatApi.getChats() as { response: IChat[] } as any;
+const openChat = async (
+    chat: { id: number, title: string, isDirect: boolean, avatarUrl?: string },
+    chatWindowHeader: any,
+    chatPage: any,
+) => {
+    try {
+        const usersResponse: any = await chatApi.getChatUsers(chat.id);
+        const users: IUser[] = usersResponse.response;
 
-    const chats = responseGetChats.response;
-    const activeChat = getChatById(chats, Number(chatId));
-    const users = responseGetChatUsers.response;
+        chatWindowHeader.setProps({
+            chatName: chat.title,
+            chatId: chat.id,
+            isDirect: chat.isDirect,
+            avatarUrl: chat.avatarUrl,
+            users,
+            usersFormattedString: formatUserList(users),
+        });
+        activeChatPage = chatPage;
+        activeChatId = chat.id;
+        activeChatIsDirect = chat.isDirect;
+        chatPage.setProps({ activeChat: chat });
 
-    return { activeChat, users };
-};
-
-const updateChatWindowHeader = (chatWindowHeader: any, activeChat: IChat
-    | undefined, users: IUser[]) => {
-    chatWindowHeader.setProps({
-        chatName: activeChat?.title,
-        chatId: activeChat?.id,
-        users,
-        usersFormattedString: formatUserList(users),
-    });
+        const token = await getToken(chat.id);
+        await socketСonnection(chat.id, token, chatPage);
+    } catch (error) {
+        showError(error);
+    }
 };
 
 export const openTheСhat = async (event: Event, chatWindowHeader: any, chatPage: any) => {
-    const target = (event.target as HTMLElement).closest('.chat-list__item');
+    const target = (event.target as HTMLElement).closest('.chat-list__item') as HTMLElement;
     if (!target) {
         return;
     }
-    const chatId = target.getAttribute('data-id')!;
-    try {
-        const { activeChat, users } = await getChatAndUsers(chatId);
-        updateChatWindowHeader(chatWindowHeader, activeChat, users);
-        activeChatPage = chatPage;
-        chatPage.setProps({ activeChat });
+    const id = Number(target.dataset.id);
+    const isDirect = target.dataset.direct === 'true';
+    const list = isDirect ? chatPage._children.contactList : chatPage._children.chatList;
+    const item = list._props.items.find((chat: { id: number }) => chat.id === id);
 
-        const token = await getToken(activeChat!.id);
-        await socketСonnection(activeChat!.id, token, chatPage);
-    } catch (error) {
-        showError(error);
+    await openChat({
+        id,
+        title: item?.title ?? '',
+        isDirect,
+        avatarUrl: item?.avatarUrl,
+    }, chatWindowHeader, chatPage);
+};
+
+export const addFriend = async (login: string, form: any, chatPage: any) => {
+    try {
+        const response: any = await friendsApi.addFriend({ login });
+        form.setProps({ value: '', error: '' });
+        await loadContacts(chatPage._children.contactList);
+
+        const chatId = response.response.chat_id;
+        const contact = chatPage._children.contactList._props.items
+            .find((item: { id: number }) => item.id === chatId);
+        await openChat(
+            {
+                id: chatId,
+                title: contact?.title ?? login,
+                isDirect: true,
+                avatarUrl: contact?.avatarUrl,
+            },
+            chatPage._children.chatWindowHeader,
+            chatPage,
+        );
+    } catch (error: any) {
+        form.setProps({ value: login, error: error?.reason || 'Something went wrong' });
     }
 };
