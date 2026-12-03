@@ -15,6 +15,45 @@
         overflow-y: visible;
     }
 
+    // The body is column-reverse, so the first child sits under the messages.
+    &__typing {
+        display: none;
+        align-items: center;
+        gap: 6px;
+        align-self: flex-start;
+        height: 22px;
+        color: var(--color-text-light);
+        font-size: 12px;
+
+        &_visible {
+            display: flex;
+        }
+    }
+
+    &__typing-dots {
+        display: flex;
+        gap: 4px;
+        padding: 7px 10px;
+        background-color: greenyellow;
+        border-radius: 12px 12px 12px 0;
+
+        i {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: rgb(0 0 0 / 45%);
+            animation: typing-dot 1.2s infinite ease-in-out;
+
+            &:nth-child(2) {
+                animation-delay: 0.2s;
+            }
+
+            &:nth-child(3) {
+                animation-delay: 0.4s;
+            }
+        }
+    }
+
     &__message {
         display: flex;
         width: fit-content;
@@ -31,5 +70,19 @@
             align-self: flex-start;
             border-radius: 12px 12px 12px 0;
         }
+    }
+}
+
+@keyframes typing-dot {
+    0%,
+    60%,
+    100% {
+        opacity: 0.3;
+        transform: translateY(0);
+    }
+
+    30% {
+        opacity: 1;
+        transform: translateY(-3px);
     }
 }

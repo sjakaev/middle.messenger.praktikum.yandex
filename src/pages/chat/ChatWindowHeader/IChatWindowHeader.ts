@@ -6,6 +6,10 @@ import { IUser } from '../IChat.ts';
 export interface IChatWindowHeader {
     chatName: string;
     chatId: number;
+    isDirect?: boolean;
+    avatarUrl?: string;
+    // eslint-disable-next-line no-unused-vars
+    events?: { [key: string]: (event: Event) => void };
     users: IUser[];
     usersFormattedString: string | undefined;
     userSettingsButton: Button,

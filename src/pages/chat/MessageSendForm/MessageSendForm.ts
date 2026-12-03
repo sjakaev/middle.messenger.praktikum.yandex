@@ -6,7 +6,7 @@ import {
     Button,
     Form,
 } from '../../../components/index.ts';
-import { sendMessage } from '../utils.ts';
+import { sendMessage, notifyTyping } from '../utils.ts';
 
 export interface IMessageSendFormProps {
     messageSendForm: Form;
@@ -18,6 +18,9 @@ const setAttributeValue = (event: Event) => {
     const newValue = target.value;
     const inputElement = event.target as HTMLInputElement;
     inputElement?.setAttribute('value', newValue);
+    if (newValue) {
+        notifyTyping();
+    }
 };
 
 const inputSendMessage: any = new Input('div', {

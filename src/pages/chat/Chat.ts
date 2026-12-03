@@ -1,10 +1,11 @@
-import ChatSearch from './ChatSearch/ChatSearch.ts';
+import ContactList from './ContactList/ContactList.ts';
+import AddFriend from './AddFriend/AddFriend.ts';
 import ChatList from './ChatList/ChatList.ts';
 import MessageSendForm from './MessageSendForm/MessageSendForm.ts';
 import template from './template.ts';
 import Block from '../../core/Block.ts';
 import './MessageSendForm/messageSendForm.scss';
-import './ChatSearch/chatSearch.scss';
+import './AddFriend/addFriend.scss';
 import './ChatList/chatList.scss';
 import './ChatWindowHeader/chatWindowHeader.scss';
 import './Message/message.scss';
@@ -16,11 +17,10 @@ import ChatWindowBody from './ChatWindowBody/ChatWindowBody.ts';
 import ChatWindowHeader from './ChatWindowHeader/ChatWindowHeader.ts';
 import { IChatListItem, IChatPageProps } from '../index.ts';
 import {
-    createNewChat, deleteChat, openSettingsPage, openTheСhat, componentInit,
+    createNewChat, deleteChat, openSettingsPage, openTheСhat, startListsRefresh, addFriend,
 } from './utils.ts';
 
 const chats: IChatListItem[] = [];
-const chatSearch = new ChatSearch();
 const messageSendForm = new MessageSendForm();
 const chatWindowHeader = new ChatWindowHeader('Chat name');
 const chatWindowBody = new ChatWindowBody();
@@ -41,6 +41,17 @@ export default class ChatPage extends Block<IChatPageProps> {
                 click: (event: Event) => openTheСhat(event, chatWindowHeader, this),
             },
         });
+
+        const contactList = new ContactList('div', {
+            items: [],
+            events: {
+                click: (event: Event) => openTheСhat(event, chatWindowHeader, this),
+            },
+        });
+
+        const addFriendForm = new AddFriend(
+            (login, form) => addFriend(login, form, this),
+        );
 
         const buttonCreateNewChat = new Button('button', {
             text: 'Add new chat',
@@ -64,7 +75,8 @@ export default class ChatPage extends Block<IChatPageProps> {
 
         super('section', {
             userSettingsButton,
-            chatSearch,
+            addFriend: addFriendForm,
+            contactList,
             chatList,
             buttonCreateNewChat,
             buttonDeleteChat,
@@ -74,7 +86,7 @@ export default class ChatPage extends Block<IChatPageProps> {
             chats,
         });
 
-        componentInit(chatList);
+        startListsRefresh(this);
     }
 
     render() {

@@ -3,7 +3,8 @@ import {
 } from '../../components/index.ts';
 import ChatWindowBody from './ChatWindowBody/ChatWindowBody.ts';
 import ChatList from './ChatList/ChatList.ts';
-import ChatSearch from './ChatSearch/ChatSearch.ts';
+import ContactList from './ContactList/ContactList.ts';
+import AddFriend from './AddFriend/AddFriend.ts';
 import MessageSendForm from './MessageSendForm/MessageSendForm.ts';
 import ChatWindowHeader from './ChatWindowHeader/ChatWindowHeader.ts';
 import { IChatListItem } from '../index.ts';
@@ -37,7 +38,8 @@ export interface IChat {
 
 export interface IChatPageProps {
     userSettingsButton: Link;
-    chatSearch: ChatSearch;
+    addFriend: AddFriend;
+    contactList: ContactList;
     chatList: ChatList;
     buttonCreateNewChat: Button;
     buttonDeleteChat: Button;
