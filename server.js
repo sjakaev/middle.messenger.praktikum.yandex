@@ -1,17 +1,26 @@
+import http from 'node:http';
+import path from 'node:path';
 import express from 'express';
-import path from 'path';
+import api from './server/api.js';
+import { attachWebSocketServer } from './server/ws.js';
+
+const PORT = process.env.PORT || 3000;
+const DIST_DIR = path.join(process.cwd(), 'dist');
 
 const app = express();
-const PORT = 3000;
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 
-app.use(express.static(path.join(process.cwd(), 'dist')));
-
-app.use(express.static('./dist'));
-app.use('/*', (req, res) => {
-    res.sendFile(path.join(process.cwd(), 'dist', 'index.html'));
+app.use('/api/v2', api);
+app.use(express.static(DIST_DIR));
+app.use('/*', (_req, res) => {
+    res.sendFile(path.join(DIST_DIR, 'index.html'));
 });
 
-app.listen(PORT, () => {
+const server = http.createServer(app);
+attachWebSocketServer(server);
+
+server.listen(PORT, () => {
     // eslint-disable-next-line
-    console.log(`Example app - http://localhost:${PORT}/`);
+    console.log(`Messenger - http://localhost:${PORT}/`);
 });
