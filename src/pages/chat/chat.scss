@@ -128,3 +128,33 @@
         }
     }
 }
+
+// Installed app: the system window already is a window with a title bar, so
+// the messenger drops its own frame and title and fills it edge to edge.
+@media (display-mode: standalone), (display-mode: window-controls-overlay) {
+    #app:has(.chat) {
+        padding: 0;
+    }
+
+    .chat {
+        max-width: none;
+
+        > .window__titlebar {
+            display: none;
+        }
+
+        // No border left to wobble: a still background keeps the edges closed.
+        > .window__frame {
+            border: 0;
+            box-shadow: none;
+            filter: none;
+            animation: none;
+        }
+
+        // Room for the home indicator of phones without a home button.
+        &__window-footer,
+        &__sidebar-content {
+            padding-bottom: max(14px, env(safe-area-inset-bottom));
+        }
+    }
+}
