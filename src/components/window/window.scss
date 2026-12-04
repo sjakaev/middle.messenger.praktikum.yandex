@@ -27,6 +27,10 @@
         letter-spacing: 0.04em;
         user-select: none;
 
+        // The window is dragged by its title bar (utils/dragWindows.ts).
+        cursor: grab;
+        touch-action: none;
+
         @include boil(strong);
     }
 
@@ -52,7 +56,25 @@
         }
     }
 
-    &__close {
+    &__home {
+        padding: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        letter-spacing: inherit;
+
+        &:hover .window__icon {
+            transform: scale(1.12);
+        }
+
+        &:focus-visible {
+            outline: 3px dashed var(--ink);
+            outline-offset: 2px;
+        }
+    }
+
+    &__close,
+    &__maximize {
         background: none;
         color: inherit;
 
@@ -71,5 +93,36 @@
         padding: 20px 28px 28px;
 
         @include boil(soft);
+    }
+}
+
+body.is-dragging-window,
+body.is-dragging-window * {
+    cursor: grabbing !important;
+}
+
+// A moved window would otherwise give the page scrollbars. "clip" also stops
+// scrollIntoView (the chat scrolls to its last message) from shifting the page.
+body.has-dragged-window #app {
+    overflow: clip;
+}
+
+// Windows that fill the screen stay where they are.
+#app:has(.chat_maximized) > section {
+    transform: none !important;
+}
+
+.chat_maximized .window__titlebar {
+    cursor: inherit;
+}
+
+@media (width <= 720px), (display-mode: standalone) {
+    #app > section {
+        transform: none !important;
+    }
+
+    .window__titlebar {
+        cursor: inherit;
+        touch-action: auto;
     }
 }
