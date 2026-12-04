@@ -70,9 +70,14 @@ export const getInstallSteps = () => {
     const isSafari = /Safari/.test(agent) && !/Chrome|Chromium|Edg|CriOS|FxiOS|OPR/.test(agent);
 
     if (isApple) {
+        // A page opened from another app (a link in a chat) runs in a built-in
+        // browser that cannot install anything, and it looks just like Safari.
         return [
-            `Tap the Share button ${SHARE_ICON} in the toolbar of the browser.`,
-            'Scroll the menu down and tap "Add to Home Screen".',
+            'Opened this page from another app? First tap the compass icon in the '
+                + 'toolbar to open it in Safari itself.',
+            `In Safari tap the Share button ${SHARE_ICON}.`,
+            'Scroll the menu down and tap "Add to Home Screen". '
+                + 'Not in the list? Tap "More" or "Edit Actions" at the bottom.',
             'Tap "Add". The pigeon appears among your apps.',
         ];
     }

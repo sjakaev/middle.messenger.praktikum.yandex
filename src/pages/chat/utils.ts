@@ -7,6 +7,7 @@ import chatApi from '../../api/chatApi.ts';
 import authApi from '../../api/authApi.ts';
 import friendsApi from '../../api/friendsApi.ts';
 import { describeSmileys } from '../../utils/smileys.ts';
+import { isInstalled } from '../../utils/install.ts';
 import { formatListTime } from '../../utils/formatTime.ts';
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import { IChat, IUser } from './IChat.ts';
@@ -70,7 +71,8 @@ export async function componentInit(сhatList: any) {
         });
     } catch (error: any) {
         if (error?.reason === 'Cookie is not valid') {
-            Router.go('/sign-in');
+            // The installed app has its own first screen with the ways in.
+            Router.go(isInstalled() ? '/' : '/sign-in');
             return;
         }
         // eslint-disable-next-line

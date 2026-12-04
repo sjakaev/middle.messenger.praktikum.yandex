@@ -8,8 +8,8 @@ const tmp = `
         </h1>
         <p class="landing__tagline">Kurlik is the iPhone of messengers.</p>
         <div class="landing__actions">
-            {{{ downloadButton }}}
-            {{{ webVersionButton }}}
+            {{{ primaryButton }}}
+            {{{ secondaryButton }}}
         </div>
     </main>
 `;
