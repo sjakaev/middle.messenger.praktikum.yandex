@@ -12,7 +12,7 @@ const errorInfo = new ErrorInfo(
     'div',
     {
         code: '500',
-        message: "We've already fixed it",
+        message: 'The pigeon needs a break',
         attr: {
             class: 'error-info',
         },

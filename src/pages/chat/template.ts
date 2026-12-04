@@ -1,9 +1,9 @@
-import { windowFrame, windowTitlebar } from '../../components/window/titlebar.ts';
+import { LOGO_URL, windowFrame, windowTitlebar } from '../../components/window/titlebar.ts';
 
 const tmp = `
     <main class="chat window">
         ${windowFrame}
-        ${windowTitlebar('messenger.exe')}
+        ${windowTitlebar('kurlyk.exe', LOGO_URL)}
         <div class="chat__wrapper">
             <div class="chat__sidebar">
                 <div class="chat__sidebar-content">
@@ -25,7 +25,7 @@ const tmp = `
                 {{{ chatWindowBody }}}
                 {{{ messageSendForm }}}
             {{else}}
-                <p class="chat__default-text">Select a contact or a chat to send a message</p>
+                <p class="chat__default-text">Pick a contact and send a pigeon</p>
             {{/if}}
             </div>
         </div>
