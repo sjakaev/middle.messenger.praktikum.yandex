@@ -1,7 +1,7 @@
 import Handlebars from 'handlebars';
 
 // A smiley travels as a plain text code like ":smile-7:" and is drawn on render.
-export const SMILEYS_COUNT = 20;
+export const SMILEYS_COUNT = 25;
 const SMILEY_CODE = /:smile-(\d{1,2}):/g;
 
 const isSmiley = (index: number) => index >= 1 && index <= SMILEYS_COUNT;
