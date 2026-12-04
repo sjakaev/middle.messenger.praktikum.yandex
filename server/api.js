@@ -9,6 +9,7 @@ import {
 } from './auth.js';
 import { issueSocketToken, closeChatSockets } from './ws.js';
 import { befriendStubs, ensureDirectChat, isDirectChat } from './friends.js';
+import { PUBLIC_KEY, saveSubscription, removeSubscription } from './push.js';
 
 const USER_FIELDS = `id, first_name, second_name, display_name, login, email, phone, avatar,
     gender`;
@@ -404,6 +405,28 @@ api.post('/friends', (req, res) => {
         throw new ApiError(400, 'You cannot add yourself');
     }
     res.json({ chat_id: ensureDirectChat(req.userId, friend.id).chatId });
+});
+
+// --- push notifications ---
+
+api.get('/push/key', (_req, res) => {
+    res.json({ key: PUBLIC_KEY });
+});
+
+api.post('/push/subscribe', (req, res) => {
+    const { endpoint, keys } = req.body ?? {};
+    const isValid = typeof endpoint === 'string' && endpoint.startsWith('https://')
+        && typeof keys?.p256dh === 'string' && typeof keys?.auth === 'string';
+    if (!isValid) {
+        throw new ApiError(400, 'subscription is not valid');
+    }
+    saveSubscription(req.userId, { endpoint, keys });
+    res.json('OK');
+});
+
+api.post('/push/unsubscribe', (req, res) => {
+    removeSubscription(String(req.body?.endpoint ?? ''));
+    res.json('OK');
 });
 
 api.put('/chats/avatar', upload, (req, res) => {
