@@ -126,3 +126,39 @@ body.has-dragged-window #app {
         touch-action: auto;
     }
 }
+
+// Easter egg: move the messenger window aside and there is the pigeon behind
+// it, pecking at grain. The sprite (39 frames cut from a video) is fetched only
+// once a window has been dragged.
+$peck-frames: 39;
+
+#app {
+    position: relative;
+    z-index: 1;
+}
+
+.desk-pigeon {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 264px;
+    height: 218px;
+    transform: translate(-50%, -40%);
+
+    body.has-dragged-window:has(.chat) & {
+        display: block;
+        background: url("/landing/pigeon-peck.webp") 0 0 / #{$peck-frames * 100%} 100% no-repeat;
+        animation: desk-pigeon-peck #{calc($peck-frames / 12)}s steps($peck-frames, jump-none) infinite;
+
+        @media (prefers-reduced-motion: reduce) {
+            animation: none;
+        }
+    }
+}
+
+@keyframes desk-pigeon-peck {
+    to {
+        background-position: 100% 0;
+    }
+}
