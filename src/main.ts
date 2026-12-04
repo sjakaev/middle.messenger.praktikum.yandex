@@ -1,5 +1,6 @@
 import Router from './core/Router.ts';
 import { registerServiceWorker } from './utils/install.ts';
+import { enableWindowDragging } from './utils/dragWindows.ts';
 
 import {
     LoginPage,
@@ -25,3 +26,4 @@ Router
     .start();
 
 registerServiceWorker();
+enableWindowDragging();
