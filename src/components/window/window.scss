@@ -28,7 +28,7 @@
         user-select: none;
 
         // The window is dragged by its title bar (utils/dragWindows.ts).
-        cursor: grab;
+        cursor: var(--cursor-grab);
         touch-action: none;
 
         @include boil(strong);
@@ -98,7 +98,7 @@
 
 body.is-dragging-window,
 body.is-dragging-window * {
-    cursor: grabbing !important;
+    cursor: var(--cursor-grabbing) !important;
 }
 
 // A moved window would otherwise give the page scrollbars. "clip" also stops
