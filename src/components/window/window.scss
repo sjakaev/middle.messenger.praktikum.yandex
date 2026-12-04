@@ -52,6 +52,20 @@
         }
     }
 
+    &__close {
+        background: none;
+        color: inherit;
+
+        &:hover {
+            background: var(--coral);
+        }
+
+        &:focus-visible {
+            outline: 3px dashed var(--ink);
+            outline-offset: 2px;
+        }
+    }
+
     &__body {
         position: relative;
         padding: 20px 28px 28px;

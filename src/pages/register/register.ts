@@ -17,8 +17,11 @@ import {
     nameValidation,
     phoneValidation,
 } from '../../utils/validation.ts';
+import { isCloseClick } from '../../components/window/titlebar.ts';
 
 interface IRegisterPageProps {
+    // eslint-disable-next-line no-unused-vars
+    events?: { [key: string]: (event: Event) => void };
     registerForm: Form;
     authLink: Link;
 }
@@ -271,6 +274,14 @@ export default class RegisterPage extends Block<IRegisterPageProps> {
         super('section', {
             registerForm,
             authLink,
+            events: {
+                // The cross of the window leads back to the landing page.
+                click: (event: Event) => {
+                    if (isCloseClick(event)) {
+                        Router.go('/');
+                    }
+                },
+            },
         });
     }
     render() {

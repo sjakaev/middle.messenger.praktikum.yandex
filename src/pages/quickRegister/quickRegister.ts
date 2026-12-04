@@ -11,8 +11,11 @@ import {
     Select,
 } from '../../components/index.ts';
 import { loginValidation, passwordValidation } from '../../utils/validation.ts';
+import { isCloseClick } from '../../components/window/titlebar.ts';
 
 interface IQuickRegisterPageProps {
+    // eslint-disable-next-line no-unused-vars
+    events?: { [key: string]: (event: Event) => void };
     registerForm: Form;
     authLink: Link;
 }
@@ -168,6 +171,14 @@ export default class QuickRegisterPage extends Block<IQuickRegisterPageProps> {
         super('section', {
             registerForm,
             authLink,
+            events: {
+                // The cross of the window leads back to the landing page.
+                click: (event: Event) => {
+                    if (isCloseClick(event)) {
+                        Router.go('/');
+                    }
+                },
+            },
         });
     }
     render() {

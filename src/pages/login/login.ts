@@ -10,8 +10,11 @@ import {
     Form,
 } from '../../components/index.ts';
 import { loginValidation, passwordValidation } from '../../utils/validation.ts';
+import { isCloseClick } from '../../components/window/titlebar.ts';
 
 interface ILoginPageProps {
+    // eslint-disable-next-line no-unused-vars
+    events?: { [key: string]: (event: Event) => void };
     loginForm: Form;
     link: Link;
 }
@@ -134,6 +137,14 @@ export default class LoginPage extends Block<ILoginPageProps> {
         super('section', {
             loginForm,
             link,
+            events: {
+                // The cross of the window leads back to the landing page.
+                click: (event: Event) => {
+                    if (isCloseClick(event)) {
+                        Router.go('/');
+                    }
+                },
+            },
         });
     }
 
