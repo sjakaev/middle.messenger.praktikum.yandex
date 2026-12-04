@@ -1,9 +1,11 @@
 import { LOGO_URL, windowFrame, windowTitlebar } from '../../components/window/titlebar.ts';
 
 const tmp = `
-    <main class="chat window{{#if activeChat}} chat_opened{{/if}}">
+    <main class="chat window{{#if activeChat}} chat_opened{{/if}}{{#if isMaximized}} chat_maximized{{/if}}">
         ${windowFrame}
-        ${windowTitlebar('kurlik.exe', { iconUrl: LOGO_URL })}
+        ${windowTitlebar('kurlik.exe', {
+            iconUrl: LOGO_URL, homeLink: true, maximizable: true, closable: true,
+        })}
         <div class="chat__wrapper">
             <div class="chat__sidebar">
                 <div class="chat__sidebar-content">
