@@ -9,6 +9,10 @@ const OLD_MESSAGES_LIMIT = 20;
 const MAX_MESSAGE_LENGTH = 4000;
 const STUB_REPLY_DELAY_MS = 1500;
 const SOCKET_PATH = /^\/ws\/chats\/(\d+)\/(\d+)\/([a-f0-9]+)$/;
+// A socket may send this many events in a window; the rest is dropped.
+const EVENT_LIMIT = { max: 30, windowMs: 10 * 1000 };
+// Sockets that do not answer a ping in this time are cut off.
+const HEARTBEAT_MS = 30 * 1000;
 
 const socketTokens = new Map();
 const chatSockets = new Map();
@@ -92,7 +96,20 @@ function broadcastTyping(socket) {
     });
 }
 
+function isFlooding(socket) {
+    const now = Date.now();
+    const events = socket.events?.resetAt > now
+        ? socket.events
+        : { count: 0, resetAt: now + EVENT_LIMIT.windowMs };
+    events.count += 1;
+    Object.assign(socket, { events });
+    return events.count > EVENT_LIMIT.max;
+}
+
 function handleMessage(socket, raw) {
+    if (isFlooding(socket)) {
+        return;
+    }
     let data;
     try {
         data = JSON.parse(raw);
@@ -115,6 +132,18 @@ function handleMessage(socket, raw) {
 export function attachWebSocketServer(server) {
     const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
+    // Connections that broke without a goodbye would otherwise stay forever.
+    setInterval(() => {
+        wss.clients.forEach((socket) => {
+            if (socket.isAlive === false) {
+                socket.terminate();
+                return;
+            }
+            Object.assign(socket, { isAlive: false });
+            socket.ping();
+        });
+    }, HEARTBEAT_MS).unref();
+
     server.on('upgrade', (req, rawSocket, head) => {
         const payload = consumeToken(req.url);
         if (!payload) {
@@ -124,7 +153,10 @@ export function attachWebSocketServer(server) {
         }
 
         wss.handleUpgrade(req, rawSocket, head, (socket) => {
-            Object.assign(socket, { userId: payload.userId, chatId: payload.chatId });
+            Object.assign(socket, {
+                userId: payload.userId, chatId: payload.chatId, isAlive: true,
+            });
+            socket.on('pong', () => Object.assign(socket, { isAlive: true }));
             const { chatId } = payload;
             if (!chatSockets.has(chatId)) {
                 chatSockets.set(chatId, new Set());

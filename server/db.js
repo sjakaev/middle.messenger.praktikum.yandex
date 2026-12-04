@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -114,5 +115,23 @@ const hasDirectFlag = db.prepare('PRAGMA table_info(chats)').all()
 if (!hasDirectFlag) {
     db.exec('ALTER TABLE chats ADD COLUMN is_direct INTEGER NOT NULL DEFAULT 0');
 }
+
+// Session tokens used to be stored as they are; now only their SHA-256 hash is.
+// user_version marks the databases that are already converted.
+if (db.prepare('PRAGMA user_version').get().user_version < 1) {
+    const rehash = db.prepare('UPDATE sessions SET token = ? WHERE token = ?');
+    db.exec('BEGIN');
+    db.prepare('SELECT token FROM sessions').all().forEach(({ token }) => {
+        rehash.run(crypto.createHash('sha256').update(token).digest('hex'), token);
+    });
+    db.exec('PRAGMA user_version = 1; COMMIT');
+}
+
+// Lookups by user: their chats, their sessions, their push subscriptions.
+db.exec(`
+    CREATE INDEX IF NOT EXISTS chat_users_user_idx ON chat_users (user_id);
+    CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id);
+    CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);
+`);
 
 export default db;
