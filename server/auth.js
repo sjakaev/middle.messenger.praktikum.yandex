@@ -35,17 +35,32 @@ export function getSessionUserId(req) {
     return session?.user_id ?? null;
 }
 
+// Over HTTPS the app can also run embedded in another site (the portfolio opens it in an
+// iframe). SameSite=None lets the browser keep the cookie there; Partitioned ties it to the
+// embedding site, so no other site can ride on the session. Plain HTTP (local dev) cannot
+// use SameSite=None, so it keeps Lax.
+function cookieOptions(req) {
+    return req.secure
+        ? {
+            httpOnly: true, secure: true, sameSite: 'none', partitioned: true,
+        }
+        : { httpOnly: true, sameSite: 'lax' };
+}
+
+// Sessions started before the cookie became partitioned live in a separate, unpartitioned
+// cookie with the same name. Drop it, or it would keep a user signed in after logout.
+// Safe to remove once those sessions have expired (SESSION_TTL_MS after this ships).
+function clearLegacyCookie(res) {
+    res.clearCookie(COOKIE_NAME, { httpOnly: true, sameSite: 'lax' });
+}
+
 export function startSession(req, res, userId) {
     const token = crypto.randomBytes(32).toString('hex');
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
     db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)')
         .run(token, userId, Date.now() + SESSION_TTL_MS);
-    res.cookie(COOKIE_NAME, token, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: req.secure,
-        maxAge: SESSION_TTL_MS,
-    });
+    clearLegacyCookie(res);
+    res.cookie(COOKIE_NAME, token, { ...cookieOptions(req), maxAge: SESSION_TTL_MS });
 }
 
 export function endSession(req, res) {
@@ -53,7 +68,8 @@ export function endSession(req, res) {
     if (token) {
         db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     }
-    res.clearCookie(COOKIE_NAME);
+    clearLegacyCookie(res);
+    res.clearCookie(COOKIE_NAME, cookieOptions(req));
 }
 
 export function requireAuth(req, res, next) {

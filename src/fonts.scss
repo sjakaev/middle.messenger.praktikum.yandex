@@ -15,3 +15,26 @@
     font-display: block;
     src: url("/fonts/patrick-hand.woff2") format("woff2");
 }
+
+// Short Stack and Patrick Hand have no Cyrillic letters. These two hand-drawn
+// fonts stand in for them; unicode-range makes the browser fetch a file only
+// when the page really shows Cyrillic text.
+@font-face {
+    font-family: Pangolin;
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("/fonts/pangolin-cyrillic.woff2") format("woff2");
+    size-adjust: 106%; // as large as Short Stack next to it
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+    font-family: Neucha;
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("/fonts/neucha-cyrillic.woff2") format("woff2");
+    size-adjust: 110%; // as large as Patrick Hand next to it
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}

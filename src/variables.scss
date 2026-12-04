@@ -7,8 +7,8 @@
     --ink: #111;
     --slate: #9ab3ab;
     --line: 3px;
-    --font-body: "Short Stack", cursive;
-    --font-title: "Patrick Hand", cursive;
+    --font-body: "Short Stack", "Pangolin", cursive;
+    --font-title: "Patrick Hand", "Neucha", cursive;
 
     // Hand-drawn cursors (32px SVG, hotspot at the tip).
     --cursor-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M4 2L4 26L10 20L15 30L19 28L14 19L23 19Z' fill='%23f4ec90' stroke='%23111' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 4 2, auto;
