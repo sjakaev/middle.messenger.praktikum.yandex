@@ -4,11 +4,11 @@ import template from './template.ts';
 import authApi from '../../api/authApi.ts';
 import { Button } from '../../components/index.ts';
 import { windowFrame } from '../../components/window/titlebar.ts';
-import { installApp, getInstallHint, isInstalled } from '../../utils/install.ts';
+import { installApp, getInstallSteps, isInstalled } from '../../utils/install.ts';
 
 interface ILandingPageProps {
-    downloadButton?: Button;
-    webVersionButton: Button;
+    primaryButton: Button;
+    secondaryButton: Button;
     // eslint-disable-next-line no-unused-vars
     events?: { [key: string]: (event: Event) => void };
 }
@@ -157,12 +157,13 @@ const openLetter = () => {
     `);
 };
 
-// The browser's own install dialog, or a hint where to find "install" without one.
+// The browser's own install dialog, or the steps to install without one.
 const handleDownloadClick = async () => {
     if (!await installApp()) {
+        const steps = getInstallSteps().map((step) => `<li>${step}</li>`).join('');
         openPopup('install.txt', `
             <p class="landing-letter__to">Install Kurlik</p>
-            <p class="landing-letter__text">${getInstallHint()}</p>
+            <ol class="install-steps">${steps}</ol>
         `);
     }
 };
@@ -224,34 +225,34 @@ const handlePigeonClick = (event: Event) => {
     });
 };
 
+const makeButton = (text: string, onClick: () => void) => new Button('button', {
+    text,
+    attr: {
+        class: 'btn landing__button',
+        type: 'button',
+    },
+    events: {
+        click: onClick,
+    },
+});
+
 export default class LandingPage extends Block<ILandingPageProps> {
     constructor() {
-        const webVersionButton = new Button('button', {
-            text: 'Web Version',
-            attr: {
-                class: 'btn landing__button',
-                type: 'button',
-            },
-            events: {
-                click: () => Router.go('/sign-in'),
-            },
-        });
-
-        // Inside the installed app there is nothing left to download.
-        const downloadButton = isInstalled() ? undefined : new Button('button', {
-            text: 'Download App',
-            attr: {
-                class: 'btn landing__button',
-                type: 'button',
-            },
-            events: {
-                click: handleDownloadClick,
-            },
-        });
+        // On the site the page offers the app and the web version. Inside the
+        // installed app both make no sense: there it is the way in.
+        const [primaryButton, secondaryButton] = isInstalled()
+            ? [
+                makeButton('Sign in', () => Router.go('/sign-in')),
+                makeButton('Sign up', () => Router.go('/sign-up')),
+            ]
+            : [
+                makeButton('Download App', handleDownloadClick),
+                makeButton('Web Version', () => Router.go('/sign-in')),
+            ];
 
         super('section', {
-            ...(downloadButton ? { downloadButton } : {}),
-            webVersionButton,
+            primaryButton,
+            secondaryButton,
             events: {
                 click: handlePigeonClick,
             },

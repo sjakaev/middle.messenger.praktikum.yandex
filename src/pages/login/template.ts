@@ -3,7 +3,7 @@ import { LOGO_URL, windowFrame, windowTitlebar } from '../../components/window/t
 const tmp = `
     <main class="card window">
         ${windowFrame}
-        ${windowTitlebar('kurlik.exe')}
+        ${windowTitlebar('kurlik.exe', { closable: true })}
         <div class="login window__body">
             <div class="login__brand">
                 <img class="login__logo" src="${LOGO_URL}" alt="Kurlik logo" />

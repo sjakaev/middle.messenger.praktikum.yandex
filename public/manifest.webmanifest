@@ -2,6 +2,7 @@
     "name": "Kurlik",
     "short_name": "Kurlik",
     "description": "A messenger delivered by carrier pigeons.",
+    "id": "/messenger",
     "start_url": "/messenger",
     "scope": "/",
     "display": "standalone",

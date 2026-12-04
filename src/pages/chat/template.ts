@@ -3,7 +3,7 @@ import { LOGO_URL, windowFrame, windowTitlebar } from '../../components/window/t
 const tmp = `
     <main class="chat window{{#if activeChat}} chat_opened{{/if}}">
         ${windowFrame}
-        ${windowTitlebar('kurlik.exe', LOGO_URL)}
+        ${windowTitlebar('kurlik.exe', { iconUrl: LOGO_URL })}
         <div class="chat__wrapper">
             <div class="chat__sidebar">
                 <div class="chat__sidebar-content">
