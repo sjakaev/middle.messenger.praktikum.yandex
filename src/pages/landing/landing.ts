@@ -4,7 +4,7 @@ import template from './template.ts';
 import authApi from '../../api/authApi.ts';
 import { Button } from '../../components/index.ts';
 import { windowFrame } from '../../components/window/titlebar.ts';
-import { installApp, getInstallHint, isInstalled } from '../../utils/install.ts';
+import { installApp, getInstallSteps, isInstalled } from '../../utils/install.ts';
 
 interface ILandingPageProps {
     downloadButton?: Button;
@@ -157,12 +157,13 @@ const openLetter = () => {
     `);
 };
 
-// The browser's own install dialog, or a hint where to find "install" without one.
+// The browser's own install dialog, or the steps to install without one.
 const handleDownloadClick = async () => {
     if (!await installApp()) {
+        const steps = getInstallSteps().map((step) => `<li>${step}</li>`).join('');
         openPopup('install.txt', `
             <p class="landing-letter__to">Install Kurlik</p>
-            <p class="landing-letter__text">${getInstallHint()}</p>
+            <ol class="install-steps">${steps}</ol>
         `);
     }
 };

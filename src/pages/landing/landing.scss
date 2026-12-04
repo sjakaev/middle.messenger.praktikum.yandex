@@ -126,3 +126,20 @@ $sprite-frames: 27;
         text-align: right;
     }
 }
+
+.install-steps {
+    margin: 12px 0 4px;
+    padding-left: 26px;
+    font-size: 17px;
+
+    li {
+        margin-bottom: 10px;
+        padding-left: 4px;
+    }
+
+    &__icon {
+        width: 24px;
+        height: 24px;
+        vertical-align: -5px;
+    }
+}
