@@ -70,3 +70,52 @@
         max-width: 55%;
     }
 }
+
+// A device setting, drawn as a hand-made check box.
+.profile__setting {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 18px;
+    padding: 8px 0;
+    border-top: 2px solid var(--ink);
+    font-size: 16px;
+}
+
+.profile__setting-input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.profile__setting-box {
+    position: relative;
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    background: var(--cream);
+    border: var(--line) solid var(--ink);
+
+    @include boil(strong);
+}
+
+.profile__setting-input:checked + .profile__setting-box {
+    background: var(--orange);
+
+    &::after {
+        content: "";
+        position: absolute;
+        left: 4px;
+        top: 0;
+        width: 6px;
+        height: 11px;
+        border: solid var(--ink);
+        border-width: 0 3px 3px 0;
+        transform: rotate(45deg);
+    }
+}
+
+.profile__setting-input:focus-visible + .profile__setting-box {
+    outline: 3px dashed var(--ink);
+    outline-offset: 3px;
+}

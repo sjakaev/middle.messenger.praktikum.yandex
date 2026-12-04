@@ -14,6 +14,16 @@ const tmp = `
                 {{{ buttonSaveUserSettings}}}
                 {{{ buttonSavePassword }}}
                 {{{ buttonCancel }}}
+
+                <label class="profile__setting">
+                    <input
+                        class="profile__setting-input profile__sound-toggle"
+                        type="checkbox"
+                        {{#if isSoundOn}}checked{{/if}}
+                    />
+                    <span class="profile__setting-box" aria-hidden="true"></span>
+                    Sound for new messages
+                </label>
             </div>
 
             <div class="profile__buttons-wrapper">
