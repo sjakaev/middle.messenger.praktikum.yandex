@@ -24,12 +24,27 @@ export default class Message extends Block {
         lastMessage?.scrollIntoView();
     }
 
-    addMessage() {
+    // A new message at the end. "follow" scrolls to it; without it the part
+    // of the conversation that is being read stays exactly where it is.
+    addMessage(follow = true) {
         const messagesWrapper = document.querySelector('.chat-window-body__messages-wrapper');
-        if (messagesWrapper) {
-            messagesWrapper.append(this._element);
+        if (!messagesWrapper) {
+            return;
         }
-        Message.scrollToLastMessage();
+        if (follow) {
+            messagesWrapper.append(this._element);
+            Message.scrollToLastMessage();
+            return;
+        }
+        const body = messagesWrapper.closest('.chat-window-body') as HTMLElement;
+        const anchor = [...messagesWrapper.children].find((child) => (
+            child.getBoundingClientRect().bottom > body.getBoundingClientRect().top
+        ));
+        const anchorTop = anchor?.getBoundingClientRect().top ?? 0;
+        messagesWrapper.append(this._element);
+        if (anchor) {
+            body.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
+        }
     }
 
     // History loaded while scrolling up goes above everything shown.

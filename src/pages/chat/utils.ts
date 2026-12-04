@@ -216,6 +216,15 @@ export const sendMessage = (content: string) => {
 };
 
 // In group chats messages of other people are signed with a name and an avatar.
+// How close to the newest message still counts as "at the end".
+const CONVERSATION_END_PX = 120;
+
+// The body is column-reverse: scrollTop is 0 at the newest message.
+const isAtConversationEnd = () => {
+    const body = document.querySelector('.chat-window-body');
+    return !body || Math.abs(body.scrollTop) < CONVERSATION_END_PX;
+};
+
 const renderMessage = (message: any, userId: number, isOlder = false) => {
     const isResponse = message.user_id !== userId;
     const author = isResponse && !activeChatIsDirect ? {
@@ -227,7 +236,9 @@ const renderMessage = (message: any, userId: number, isOlder = false) => {
     if (isOlder) {
         view.addOlderMessage();
     } else {
-        view.addMessage();
+        // Someone reading the history is not thrown down to a new message;
+        // one's own message and a reader at the bottom do follow it.
+        view.addMessage(!isResponse || isAtConversationEnd());
     }
 };
 
