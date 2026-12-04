@@ -1,12 +1,14 @@
 import template from './template.ts';
 import Block from '../../../core/Block.ts';
 import { IMessage, IMessageAuthor } from './IMessage.ts';
+import { renderSmileys } from '../../../utils/smileys.ts';
 import { formatMessageTime } from '../../../utils/formatTime.ts';
 
 export default class Message extends Block {
     constructor(messageInfo: IMessage, isResponse: boolean, author?: IMessageAuthor) {
         super('section', {
             messageInfo,
+            contentHtml: renderSmileys(messageInfo.content),
             timeText: formatMessageTime(messageInfo.time),
             isResponse,
             author,

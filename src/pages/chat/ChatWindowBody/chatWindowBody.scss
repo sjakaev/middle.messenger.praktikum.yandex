@@ -1,7 +1,6 @@
 .chat-window-body {
     display: flex;
-    padding: 20px;
-    background-color: transparent;
+    padding: 16px 20px;
     overflow: auto;
     flex-grow: 1;
     flex-direction: column-reverse;
@@ -13,6 +12,8 @@
         align-items: flex-end;
         width: 100%;
         overflow-y: visible;
+
+        @include boil(soft);
     }
 
     // The body is column-reverse, so the first child sits under the messages.
@@ -21,9 +22,11 @@
         align-items: center;
         gap: 6px;
         align-self: flex-start;
-        height: 22px;
+        height: 26px;
         color: var(--color-text-light);
-        font-size: 12px;
+        font-size: 13px;
+
+        @include boil(soft);
 
         &_visible {
             display: flex;
@@ -34,14 +37,14 @@
         display: flex;
         gap: 4px;
         padding: 7px 10px;
-        background-color: greenyellow;
-        border-radius: 12px 12px 12px 0;
+        background-color: var(--mint);
+        border: 2px solid var(--ink);
 
         i {
             width: 6px;
             height: 6px;
             border-radius: 50%;
-            background-color: rgb(0 0 0 / 45%);
+            background-color: var(--ink);
             animation: typing-dot 1.2s infinite ease-in-out;
 
             &:nth-child(2) {
@@ -51,24 +54,6 @@
             &:nth-child(3) {
                 animation-delay: 0.4s;
             }
-        }
-    }
-
-    &__message {
-        display: flex;
-        width: fit-content;
-        max-width: 500px;
-        padding: 11px;
-        background-color: #E4EDFD;
-        border-radius: 12px 12px 0;
-        flex-flow: column wrap;
-        align-items: flex-start;
-        margin-bottom: 7px;
-
-        &_type_response {
-            background-color: greenyellow;
-            align-self: flex-start;
-            border-radius: 12px 12px 12px 0;
         }
     }
 }

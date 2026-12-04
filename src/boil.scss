@@ -1,0 +1,18 @@
+// Classes and keyframes of the line boil; the mixin lives in boilMixin.scss.
+.boil-soft {
+    @include boil(soft);
+}
+
+.boil-strong {
+    @include boil(strong);
+}
+
+@each $level in soft, strong {
+    @keyframes boil-#{$level} {
+        0% { filter: url("#boil-#{$level}-0"); }
+        20% { filter: url("#boil-#{$level}-1"); }
+        40% { filter: url("#boil-#{$level}-2"); }
+        60% { filter: url("#boil-#{$level}-3"); }
+        80% { filter: url("#boil-#{$level}-4"); }
+    }
+}

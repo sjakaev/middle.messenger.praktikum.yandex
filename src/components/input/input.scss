@@ -1,21 +1,27 @@
 .input {
     &__label {
         display: block;
-        margin-bottom: 5px;
-        color: #666;
+        margin-bottom: 4px;
+        color: var(--ink);
     }
 
     &__item {
         width: 100%;
-        padding: 10px;
-        border: 1px solid #ccc;
-        border-radius: 4px;
+        padding: 8px 10px;
+        background-color: var(--cream);
+        border: 2px solid var(--ink);
+        border-radius: 0;
+        color: var(--ink);
         font-size: 16px;
-        background-color: #fff;
 
-        :focus {
-            outline: none;
-            border-color: #777;
+        &::placeholder {
+            color: var(--color-text-light);
+            opacity: 0.8;
+        }
+
+        &:focus {
+            outline: 3px dashed var(--ink);
+            outline-offset: 2px;
         }
     }
 
@@ -34,6 +40,6 @@
     &__error-message {
         margin-top: 5px;
         color: var(--color-text-danger);
-        font-size: 12px;
+        font-size: 13px;
     }
 }

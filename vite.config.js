@@ -12,6 +12,14 @@ export default defineConfig({
             '/ws': { target: 'ws://localhost:3000', ws: true },
         },
     },
+    css: {
+        preprocessorOptions: {
+            scss: {
+                // The boil mixin is used by component styles imported on their own.
+                additionalData: '@import "./src/boilMixin";\n',
+            },
+        },
+    },
     plugins: [
         viteInspect(),
     ],

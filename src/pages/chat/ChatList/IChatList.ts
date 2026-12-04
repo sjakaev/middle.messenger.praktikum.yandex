@@ -22,6 +22,7 @@ export interface IChatListItem {
     unread_count: number;
     avatarUrl?: string;
     isActive?: boolean;
+    lastMessage?: string;
     lastMessageTime?: string;
 }
 

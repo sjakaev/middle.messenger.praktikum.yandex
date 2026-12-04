@@ -1,8 +1,12 @@
-const tmp = `<main class="card">
-    <div class="register">
+import { windowFrame, windowTitlebar } from '../../components/window/titlebar.ts';
+
+const tmp = `<main class="card window">
+    ${windowFrame}
+    ${windowTitlebar('sign-up.exe')}
+    <div class="register window__body">
         <h1 class="register__title">Registration</h1>
         {{{ registerForm}}}
-        <div class="register__footer-footer">
+        <div class="register__footer">
             {{{ authLink }}}
         </div>
     </div>

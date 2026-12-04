@@ -6,6 +6,7 @@ import './ChatWindowBody/chatWindowBody.scss';
 import chatApi from '../../api/chatApi.ts';
 import authApi from '../../api/authApi.ts';
 import friendsApi from '../../api/friendsApi.ts';
+import { describeSmileys } from '../../utils/smileys.ts';
 import { formatListTime } from '../../utils/formatTime.ts';
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import { IChat, IUser } from './IChat.ts';
@@ -39,7 +40,7 @@ export async function loadContacts(contactList: any) {
                 id: friend.chat_id,
                 title: friend.user.display_name || friend.user.login,
                 avatarUrl: getResourceUrl(friend.user.avatar),
-                lastMessage: friend.last_message?.content,
+                lastMessage: describeSmileys(friend.last_message?.content),
                 lastMessageTime: formatListTime(friend.last_message?.time),
                 unread_count: friend.unread_count,
                 unreadText: formatUnread(friend.unread_count),
@@ -64,6 +65,7 @@ export async function componentInit(сhatList: any) {
                 unreadText: formatUnread(chat.unread_count),
                 avatarUrl: getResourceUrl(chat.avatar),
                 lastMessageTime: formatListTime(chat.last_message?.time),
+                lastMessage: describeSmileys(chat.last_message?.content),
             })),
         });
     } catch (error: any) {

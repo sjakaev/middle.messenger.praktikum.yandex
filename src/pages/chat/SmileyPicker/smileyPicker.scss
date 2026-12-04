@@ -1,0 +1,79 @@
+.smiley {
+    width: 44px;
+    height: 44px;
+    vertical-align: middle;
+}
+
+.smiley-picker {
+    position: relative;
+    flex: 0 0 auto;
+
+    &__toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        background: var(--slate);
+        border: var(--line) solid var(--ink);
+        box-shadow: -3px 3px 0 var(--ink);
+
+        @include boil(strong);
+
+        img {
+            width: 28px;
+            height: 28px;
+        }
+
+        &:hover {
+            background: var(--orange);
+        }
+
+        &:active {
+            transform: translate(-2px, 2px);
+            box-shadow: -1px 1px 0 var(--ink);
+        }
+    }
+
+    &__panel {
+        display: none;
+        position: absolute;
+        z-index: 20;
+        right: -6px;
+        bottom: 56px;
+        grid-template-columns: repeat(5, 44px);
+        gap: 4px;
+        padding: 10px;
+        background: var(--slate);
+        border: var(--line) solid var(--ink);
+        box-shadow: -6px 6px 0 var(--ink);
+
+        @include boil(soft);
+    }
+
+    &_open &__panel {
+        display: grid;
+    }
+
+    &__item {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        background: transparent;
+
+        img {
+            width: 36px;
+            height: 36px;
+        }
+
+        &:hover {
+            background: var(--cream);
+
+            img {
+                transform: scale(1.15);
+            }
+        }
+    }
+}

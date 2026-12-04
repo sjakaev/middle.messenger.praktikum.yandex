@@ -1,8 +1,11 @@
 .link {
-    color: var(--color-text-link);
-    text-decoration: none;
+    color: var(--ink);
+    font-family: var(--font-title);
+    font-size: 20px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
 
     &:hover {
-        text-decoration: underline;
+        color: var(--color-text-danger);
     }
 }

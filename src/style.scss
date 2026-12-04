@@ -1,4 +1,6 @@
 @import "./src/variables";
+@import "./src/boil";
+@import "./src/components/window/window";
 @import "./src/components/input/input";
 @import "./src/components/button/button";
 @import "./src/components/link/link";
@@ -11,34 +13,62 @@
 @import "./src/pages/userSettings/components/userSettingsForm/userSettingsForm";
 @import "./src/pages/userSettings/components/changePasswordForm/changePasswordForm";
 
-
 * {
     margin: 0;
     padding: 0;
     border: 0;
     font-size: 100%;
     box-sizing: border-box;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: inherit;
 }
 
-html, body {
+html,
+body {
     height: 100%;
-    overflow: hidden scroll;
+    overflow: hidden;
+}
+
+body {
+    background: var(--mint);
+    color: var(--ink);
+    cursor: var(--cursor-arrow);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.35;
+}
+
+a,
+button,
+select,
+label,
+input[type="file"] {
+    cursor: var(--cursor-hand);
 }
 
 #app {
     display: flex;
     justify-content: center;
     align-items: center;
-    min-height: 100vh;
+    height: 100vh;
     width: 100vw;
-    overflow: hidden scroll;
+    padding: 24px 24px 34px 34px;
+    overflow: auto;
+}
+
+// Every page is a Block rendered into a <section> inside #app.
+#app > section {
+    max-width: 100%;
+    max-height: 100%;
+
+    &:has(.chat) {
+        display: flex;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+    }
 }
 
 .card {
-    background: var(--color-bg-white);
-    border-radius: 8px;
-    box-shadow: 0 4px 6px rgb(0 0 0 / 10%);
-    width: 340px;
-    padding: 50px 30px 30px;
+    width: 380px;
+    max-width: 100%;
 }

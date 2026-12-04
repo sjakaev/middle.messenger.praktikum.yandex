@@ -1,0 +1,11 @@
+// Line boil: cycle through the SVG filters from index.html.
+// --boil-duration is one full loop of 5 frames (0.625s is 8 fps).
+@mixin boil($level) {
+    filter: url("#boil-#{$level}-0");
+    animation: boil-#{$level} var(--boil-duration, 0.625s) step-end infinite;
+
+    // Keep the hand-drawn wobble, drop the motion.
+    @media (prefers-reduced-motion: reduce) {
+        animation: none;
+    }
+}

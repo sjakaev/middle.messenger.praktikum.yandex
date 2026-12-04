@@ -14,7 +14,7 @@ const USER_FIELDS = `id, first_name, second_name, display_name, login, email, ph
     gender`;
 const DEFAULT_AVATARS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'avatars');
 // Files in server/avatars: a user gets a random one from the pool of their gender.
-const DEFAULT_AVATAR_COUNTS = { male: 3, female: 3, neutral: 4 };
+const DEFAULT_AVATAR_COUNTS = { male: 5, female: 5, neutral: 7 };
 const GENDERS = ['male', 'female'];
 
 function pickDefaultAvatar(gender) {
