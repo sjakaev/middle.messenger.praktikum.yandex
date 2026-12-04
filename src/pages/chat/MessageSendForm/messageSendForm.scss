@@ -3,31 +3,46 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-
-    &__file-input-label {
-        width: 32px;
-        height: 32px;
-        margin-right: 10px;
-        cursor: pointer;
-    }
+    gap: 14px;
 
     &__message-input-wrapper {
-        width: 100%;
-        margin-right: 10px;
+        flex: 1 1 auto;
+        min-width: 0;
+
+        @include boil(soft);
     }
 
     &__message-input {
-        padding: 10px 20px;
-        border: none;
-        background-color: #efefef;
-        border-radius: 30px;
-        font-size: 14px;
+        padding: 8px 12px;
     }
 
     &__send-button {
-        width: 32px;
-        height: 32px;
-        background-color: transparent;
-        cursor: pointer;
+        flex: 0 0 auto;
+        padding: 2px 16px;
+        background: var(--coral);
+        border: var(--line) solid var(--ink);
+        box-shadow: -3px 3px 0 var(--ink);
+        color: var(--ink);
+        font-family: var(--font-title);
+        font-size: 20px;
+
+        @include boil(strong);
+
+        img {
+            display: none;
+        }
+
+        &::before {
+            content: "Send";
+        }
+
+        &:hover {
+            background: var(--orange);
+        }
+
+        &:active {
+            transform: translate(-2px, 2px);
+            box-shadow: -1px 1px 0 var(--ink);
+        }
     }
 }

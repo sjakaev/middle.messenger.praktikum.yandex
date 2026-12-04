@@ -1,13 +1,28 @@
 :root {
-    --color-bg-white: #fff;
-    --color-text-main: #1e1e1e;
-    --color-text-light: #999;
-    --color-text-inverse: #fff;
-    --color-text-link: #3369f3;
-    --color-text-danger: #ff2f2f;
-    --color-border-danger: #ff2f2f;
-    --color-button-bg-primary: #3369f3;
-    --color-button-bg-hover-primary: #265eea;
-    --color-button-text-primary: #fff;
-}
+    --mint: #7fd0a9;
+    --cream: #f4ec90;
+    --teal: #6b9b98;
+    --orange: #e8853b;
+    --coral: #e36e6b;
+    --ink: #111;
+    --slate: #9ab3ab;
+    --line: 3px;
+    --font-body: "Short Stack", cursive;
+    --font-title: "Patrick Hand", cursive;
 
+    // Hand-drawn cursors (32px SVG, hotspot at the tip).
+    --cursor-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M4 2L4 26L10 20L15 30L19 28L14 19L23 19Z' fill='%23f4ec90' stroke='%23111' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 4 2, auto;
+    --cursor-hand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M11 4C11 2 15 2 15 4L15 13C15 11.5 19 11.5 19 13.5C19 12.5 23 12.5 23 15C23 14 27 14 27 17L27 23C27 28 24 30 20 30L14 30C11 30 9.5 28.5 8 26L4 19.5C3 17.5 5.5 16 7 17.5L11 21Z' fill='%23f4ec90' stroke='%23111' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") 13 3, pointer;
+
+    // Semantic aliases used across the components.
+    --color-bg-white: var(--cream);
+    --color-text-main: var(--ink);
+    --color-text-light: #4b5a55;
+    --color-text-inverse: var(--ink);
+    --color-text-link: var(--ink);
+    --color-text-danger: #a8231f;
+    --color-border-danger: #a8231f;
+    --color-button-bg-primary: var(--coral);
+    --color-button-bg-hover-primary: var(--orange);
+    --color-button-text-primary: var(--ink);
+}

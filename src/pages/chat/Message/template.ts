@@ -9,7 +9,7 @@ const tmp = `
         <div
             class="chat-message__element {{#if isResponse}}chat-message__element_type_responce{{/if}}"
         >
-            {{ messageInfo.content }}
+            {{{ contentHtml }}}
             <span class="chat-message__time">{{ timeText }}</span>
         </div>
     </div>

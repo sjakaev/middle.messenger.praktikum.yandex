@@ -1,17 +1,29 @@
 .btn {
     display: block;
     width: 100%;
-    padding: 10px;
-    background: var(--color-button-bg-primary);
-    color:  var(--color-button-text-primary);
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 16px;
-    font-weight: 600;
+    padding: 6px 22px;
+    background: var(--coral);
+    color: var(--ink);
+    border: var(--line) solid var(--ink);
+    box-shadow: -5px 5px 0 var(--ink);
+    font-family: var(--font-title);
+    font-size: 22px;
+    letter-spacing: 0.03em;
+
+    @include boil(strong);
 
     &:hover {
-        background-color: var(--color-button-bg-hover-primary);
+        background: var(--orange);
+    }
+
+    &:active {
+        transform: translate(-3px, 3px);
+        box-shadow: -2px 2px 0 var(--ink);
+    }
+
+    &:focus-visible {
+        outline: 3px dashed var(--ink);
+        outline-offset: 4px;
     }
 
     &_is_hidden {

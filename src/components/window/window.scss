@@ -1,0 +1,50 @@
+.window {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    color: var(--ink);
+
+    // The frame is a separate layer so it can boil harder than the text.
+    &__frame {
+        position: absolute;
+        inset: 0;
+        background: var(--cream);
+        border: var(--line) solid var(--ink);
+        box-shadow: -10px 10px 0 var(--ink);
+
+        @include boil(strong);
+    }
+
+    &__titlebar {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 2px 6px 2px 14px;
+        background: var(--teal);
+        border: var(--line) solid var(--ink);
+        font-size: 22px;
+        letter-spacing: 0.04em;
+        user-select: none;
+
+        @include boil(strong);
+    }
+
+    &__controls {
+        display: flex;
+
+        > * {
+            padding: 0 10px;
+            border-left: var(--line) solid var(--ink);
+            font-size: 20px;
+            line-height: 1.4;
+        }
+    }
+
+    &__body {
+        position: relative;
+        padding: 20px 28px 28px;
+
+        @include boil(soft);
+    }
+}

@@ -1,7 +1,11 @@
+import { windowFrame, windowTitlebar } from '../../components/window/titlebar.ts';
+
 const tmp = `
-    <main class="card">
-        <div class="login">
-            <h1 class="login__title">Authorization</h1>
+    <main class="card window">
+        ${windowFrame}
+        ${windowTitlebar('login.exe')}
+        <div class="login window__body">
+            <h1 class="login__title">Say hi!</h1>
             {{{ loginForm }}}
 
             <div class="login__footer">

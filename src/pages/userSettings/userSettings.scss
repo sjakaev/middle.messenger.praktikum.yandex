@@ -1,50 +1,32 @@
 .profile {
-    display: flex;
-    flex-direction: column;
-    color: #4a4a4a;
-    min-width: 510px;
-    margin: 20px;
+    width: 560px;
+    max-width: 100%;
 
     &__fields-wrapper {
         display: flex;
         flex-direction: column;
-        margin-bottom: 60px;
-    }
-
-    &__field-wrapper {
-        display: flex;
-        flex-direction: row;
-        justify-content: space-between;
-        padding: 10px 0;
-        border-bottom: 1px solid #EAEAEA;
-
-        &:last-child {
-            border-bottom: none;
-        }
-    }
-
-    &__field-title {
-        font-size: 14px;
-        color: #1E1E1E;
-    }
-
-    &__field-value {
-        font-size: 14px;
-        color: #999;
+        margin-bottom: 26px;
     }
 
     &__button {
-        padding: 10px 0;
+        display: block;
+        padding: 6px 0;
         width: 100%;
-        border-bottom: 1px solid #EAEAEA;
-        font-size: 14px;
-        text-align: left;
+        border-bottom: 2px solid var(--ink);
         background-color: transparent;
-        color: var(--color-text-link);
-        cursor: pointer;
+        color: var(--ink);
+        font-family: var(--font-title);
+        font-size: 22px;
+        text-align: left;
+        text-decoration: underline;
+        text-underline-offset: 3px;
 
         &:hover {
-            text-decoration: underline;
+            background-color: var(--slate);
+        }
+
+        &:last-child {
+            border-bottom: none;
         }
 
         &_color_red {
@@ -53,20 +35,31 @@
     }
 
     &__submit-button {
-        margin-top: 60px;
+        margin: 22px 0 0 5px;
+        width: calc(100% - 5px);
     }
 
     &__button-back {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 64px;
-        height: 100%;
-        background-color: #FBFBFB;
-        cursor: pointer;
+        align-self: flex-start;
+        margin: 0 0 14px 3px;
+        padding: 2px 14px;
+        background: var(--slate);
+        border: var(--line) solid var(--ink);
+        box-shadow: -3px 3px 0 var(--ink);
+        color: var(--ink);
+        font-family: var(--font-title);
+        font-size: 18px;
 
         &:hover {
-            background-color: #F5F5F5;
+            background: var(--orange);
+        }
+
+        img {
+            display: none;
+        }
+
+        &::before {
+            content: "← back to chats";
         }
     }
 }

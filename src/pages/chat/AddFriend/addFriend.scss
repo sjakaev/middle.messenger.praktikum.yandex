@@ -1,36 +1,41 @@
 .add-friend {
-    padding: 0 10px 10px;
+    padding: 4px 14px 6px;
 
     &__row {
         display: flex;
-        gap: 8px;
+        align-items: center;
+        gap: 12px;
     }
 
     &__input {
         flex: 1 1 auto;
         min-width: 0;
-        padding: 9px 10px;
-        background-color: #EFEFEF;
-        border: 1px solid transparent;
-        border-radius: 5px;
-        font-size: 13px;
+        padding: 6px 10px;
+        background-color: var(--cream);
+        border: 2px solid var(--ink);
+        color: var(--ink);
+        font-size: 15px;
+
+        &::placeholder {
+            color: var(--color-text-light);
+        }
 
         &:focus {
-            outline: none;
-            border-color: var(--color-button-bg-primary);
-            background-color: #FFF;
+            outline: 3px dashed var(--ink);
+            outline-offset: 2px;
         }
     }
 
     &__button {
         width: auto;
-        padding: 8px 14px;
-        font-size: 13px;
+        padding: 2px 14px;
+        box-shadow: -3px 3px 0 var(--ink);
+        font-size: 20px;
     }
 
     &__error {
         margin-top: 6px;
         color: var(--color-text-danger);
-        font-size: 12px;
+        font-size: 13px;
     }
 }

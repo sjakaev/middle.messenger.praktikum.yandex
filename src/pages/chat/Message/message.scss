@@ -4,7 +4,7 @@
     align-items: flex-end;
     gap: 8px;
     width: 100%;
-    margin-bottom: 7px;
+    margin-bottom: 10px;
 
     &_type_responce {
         justify-content: flex-start;
@@ -12,10 +12,11 @@
 
     &__avatar {
         flex: 0 0 auto;
-        width: 32px;
-        height: 32px;
+        width: 34px;
+        height: 34px;
+        border: 2px solid var(--ink);
         border-radius: 50%;
-        background-color: #EFEFEF;
+        background-color: var(--slate);
         object-fit: cover;
     }
 
@@ -28,31 +29,31 @@
 
     &__time {
         display: block;
-        margin-top: 3px;
-        color: rgb(0 0 0 / 45%);
-        font-size: 10px;
+        margin-top: 2px;
+        color: rgb(0 0 0 / 60%);
+        font-size: 11px;
         line-height: 12px;
         text-align: right;
         white-space: nowrap;
     }
 
     &__author {
-        margin: 0 0 3px 4px;
-        color: var(--color-text-light);
-        font-size: 11px;
-        font-weight: 600;
+        margin: 0 0 2px 2px;
+        font-family: var(--font-title);
+        font-size: 16px;
+        line-height: 1.1;
     }
 
     &__element {
         width: fit-content;
-        padding: 11px;
-        background-color: #E4EDFD;
-        border-radius: 12px 12px 0;
+        padding: 7px 12px;
+        background-color: var(--orange);
+        border: 2px solid var(--ink);
+        box-shadow: -3px 3px 0 var(--ink);
         overflow-wrap: anywhere;
 
         &_type_responce {
-            background-color: greenyellow;
-            border-radius: 12px 12px 12px 0;
+            background-color: var(--mint);
         }
     }
 }

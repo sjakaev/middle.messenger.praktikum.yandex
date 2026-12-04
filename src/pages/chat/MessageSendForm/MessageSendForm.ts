@@ -7,6 +7,8 @@ import {
     Form,
 } from '../../../components/index.ts';
 import { sendMessage, notifyTyping } from '../utils.ts';
+import SmileyPicker from '../SmileyPicker/SmileyPicker.ts';
+import '../SmileyPicker/smileyPicker.scss';
 
 export interface IMessageSendFormProps {
     messageSendForm: Form;
@@ -48,6 +50,9 @@ export const submitMessage = (event: Event) => {
     }
 };
 
+// A smiley is sent right away, like a sticker.
+const smileyPicker = new SmileyPicker((code) => sendMessage(code));
+
 const buttonSendMessage: any = new Button('button', {
     text: '',
     icon: `${arrowRightIcon}`,
@@ -60,6 +65,7 @@ const buttonSendMessage: any = new Button('button', {
 
 const messageSendForm = new Form('form', {
     inputSendMessage,
+    smileyPicker,
     buttonSendMessage,
     events: {
         submit: submitMessage,
