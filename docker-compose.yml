@@ -6,6 +6,13 @@ services:
       - "127.0.0.1:${PORT:-3000}:3000"
     volumes:
       - messenger-data:/data
+    # A runaway process must not take the memory of the other services on the host.
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
 volumes:
   messenger-data:

@@ -82,6 +82,10 @@ Node.js 24+ is required (see `.nvmrc`).
 - `npm run test` — Runs tests with coverage report generation.
 - `npm run lint` — Checks code for compliance with standards.
 
+### Deploy and backups
+- `scripts/deploy.sh` — deploys the committed state of the current branch to the server (uncommitted files never go out).
+- `scripts/backup.sh` — daily backup on the server (cron), keeps the three newest archives.
+
 ### Docker
 ```
 docker compose up -d --build
