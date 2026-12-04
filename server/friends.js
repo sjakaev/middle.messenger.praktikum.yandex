@@ -46,6 +46,14 @@ export function getMessages(chatId, limit, offset) {
         .map(toMessage);
 }
 
+// The page of messages older than a known one.
+export function getMessagesBefore(chatId, beforeId, limit) {
+    return db
+        .prepare(`${MESSAGE_QUERY} WHERE m.chat_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`)
+        .all(chatId, beforeId, limit)
+        .map(toMessage);
+}
+
 export function addMessage(chatId, userId, content) {
     const { lastInsertRowid } = db
         .prepare('INSERT INTO messages (chat_id, user_id, content, time) VALUES (?, ?, ?, ?)')
