@@ -1,0 +1,17 @@
+// Self-hosted fonts (SIL Open Font License), preloaded from index.html. "block"
+// keeps the text hidden for a moment instead of drawing it in a fallback font first.
+@font-face {
+    font-family: "Short Stack";
+    font-style: normal;
+    font-weight: 400;
+    font-display: block;
+    src: url("/fonts/short-stack.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "Patrick Hand";
+    font-style: normal;
+    font-weight: 400;
+    font-display: block;
+    src: url("/fonts/patrick-hand.woff2") format("woff2");
+}
