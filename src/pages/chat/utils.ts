@@ -8,6 +8,7 @@ import authApi from '../../api/authApi.ts';
 import friendsApi from '../../api/friendsApi.ts';
 import { describeSmileys } from '../../utils/smileys.ts';
 import { isInstalled } from '../../utils/install.ts';
+import { playIncomingSound } from '../../utils/sound.ts';
 import { formatListTime } from '../../utils/formatTime.ts';
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import { IChat, IUser } from './IChat.ts';
@@ -32,9 +33,29 @@ let activeChatId: number | null = null;
 let activeChatIsDirect = false;
 let listsRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
+// Unread counters seen at the last refresh. A counter that grows in a chat
+// that is not open means a new message there. The first look only remembers.
+const knownUnread = new Map<number, number>();
+
+const noticeNewUnread = (chats: { id: number, unread_count: number }[]) => {
+    let hasNew = false;
+    chats.forEach(({ id, unread_count: count }) => {
+        const known = knownUnread.get(id);
+        if (known !== undefined && count > known && id !== activeChatId) {
+            hasNew = true;
+        }
+        knownUnread.set(id, count);
+    });
+    if (hasNew) {
+        playIncomingSound();
+    }
+};
+
 export async function loadContacts(contactList: any) {
     try {
         const response: any = await friendsApi.getFriends();
+        noticeNewUnread(response.response
+            .map((friend: any) => ({ id: friend.chat_id, unread_count: friend.unread_count })));
 
         contactList.setProps({
             items: response.response.map((friend: any) => ({
@@ -58,6 +79,7 @@ export async function componentInit(сhatList: any) {
     try {
         const response = await chatApi.getChats() as { response: IChat[] };
         const chats = response.response;
+        noticeNewUnread(chats);
 
         сhatList.setProps({
             items: chats.map((chat) => ({
@@ -420,6 +442,10 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
         } else if (data.type === 'message') {
             if (data.user_id !== userId) {
                 hideTyping();
+                // In the open chat a sound only matters when the window is not in front.
+                if (document.hidden || !document.hasFocus()) {
+                    playIncomingSound();
+                }
             }
             renderMessage(data, userId);
         } else {

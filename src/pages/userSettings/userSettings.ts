@@ -13,6 +13,7 @@ import ChangePasswordForm from './components/changePasswordForm/changePasswordFo
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import { getResourceUrl } from '../../api/config.ts';
 import { disableNotifications } from '../../utils/push.ts';
+import { isSoundOn, setSoundOn } from '../../utils/sound.ts';
 
 const userAvatar = new Avatar({
     src: defaultAvatarIcon,
@@ -50,6 +51,9 @@ async function getUserData() {
 }
 
 interface IUserSettingsPageProps {
+    isSoundOn: boolean;
+    // eslint-disable-next-line no-unused-vars
+    events?: { [key: string]: (event: Event) => void };
     avatar: string;
     userAvatar: Avatar;
     userSettingsForm: UserSettingsForm;
@@ -249,6 +253,15 @@ export default class UserSettingsPage extends Block<IUserSettingsPageProps> {
             buttonChangePassword,
             buttonLogOut,
             buttonBackToMessenger,
+            isSoundOn: isSoundOn(),
+            events: {
+                change: (event: Event) => {
+                    const target = event.target as HTMLInputElement;
+                    if (target.classList.contains('profile__sound-toggle')) {
+                        setSoundOn(target.checked);
+                    }
+                },
+            },
         });
         getUserData();
     }
