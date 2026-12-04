@@ -25,6 +25,11 @@
     },
     "overrides": [
         {
+            "files": ["public/sw.js"],
+            "env": { "serviceworker": true, "browser": false },
+            "rules": { "no-restricted-globals": "off" }
+        },
+        {
             "files": ["server.js", "server/**/*.js"],
             "env": { "node": true, "browser": false },
             "rules": {
