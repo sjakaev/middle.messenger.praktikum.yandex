@@ -1,4 +1,8 @@
 import ContactList from './ContactList/ContactList.ts';
+import { showLanding } from '../landing/landing.ts';
+import {
+    isCloseClick, isHomeClick, isMaximizeClick,
+} from '../../components/window/titlebar.ts';
 import {
     enableNotifications, shouldOfferNotifications, syncNotifications,
 } from '../../utils/push.ts';
@@ -21,12 +25,16 @@ import ChatWindowHeader from './ChatWindowHeader/ChatWindowHeader.ts';
 import { IChatListItem, IChatPageProps } from '../index.ts';
 import {
     createNewChat, deleteChat, openSettingsPage, openTheСhat, startListsRefresh, addFriend,
+    closeChat,
 } from './utils.ts';
 
 const chats: IChatListItem[] = [];
 const messageSendForm = new MessageSendForm();
 const chatWindowHeader = new ChatWindowHeader('Chat name');
 const chatWindowBody = new ChatWindowBody();
+
+// The choice of the square button is remembered between visits.
+const MAXIMIZED_KEY = 'kurlik-maximized';
 
 export default class ChatPage extends Block<IChatPageProps> {
     constructor() {
@@ -88,9 +96,19 @@ export default class ChatPage extends Block<IChatPageProps> {
             messageSendForm,
             chats,
             canEnableNotifications: shouldOfferNotifications(),
+            isMaximized: localStorage.getItem(MAXIMIZED_KEY) === 'true',
             events: {
                 click: (event: Event) => {
-                    if ((event.target as HTMLElement).closest('.chat__notify')) {
+                    // Title bar: the pigeon and the cross lead to the first page,
+                    // the square stretches the window over the whole tab.
+                    if (isHomeClick(event) || isCloseClick(event)) {
+                        closeChat();
+                        showLanding();
+                    } else if (isMaximizeClick(event)) {
+                        const isMaximized = !this._props.isMaximized;
+                        localStorage.setItem(MAXIMIZED_KEY, String(isMaximized));
+                        this.setProps({ isMaximized } as IChatPageProps);
+                    } else if ((event.target as HTMLElement).closest('.chat__notify')) {
                         enableNotifications()
                             .catch(() => false)
                             .then(() => this.setProps({

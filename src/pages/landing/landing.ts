@@ -225,6 +225,15 @@ const handlePigeonClick = (event: Event) => {
     });
 };
 
+// The messenger's title bar leads here; the page then must not bounce the
+// signed-in user straight back.
+let cameFromMessenger = false;
+
+export const showLanding = () => {
+    cameFromMessenger = true;
+    Router.go('/');
+};
+
 const makeButton = (text: string, onClick: () => void) => new Button('button', {
     text,
     attr: {
@@ -238,16 +247,19 @@ const makeButton = (text: string, onClick: () => void) => new Button('button', {
 
 export default class LandingPage extends Block<ILandingPageProps> {
     constructor() {
+        // Somebody who came from the messenger is signed in: no sign-in form for them.
+        const backToMessenger = cameFromMessenger;
+
         // On the site the page offers the app and the web version. Inside the
         // installed app both make no sense: there it is the way in.
         const [primaryButton, secondaryButton] = isInstalled()
             ? [
-                makeButton('Sign in', () => Router.go('/sign-in')),
+                makeButton('Sign in', () => Router.go(backToMessenger ? '/messenger' : '/sign-in')),
                 makeButton('Sign up', () => Router.go('/sign-up')),
             ]
             : [
                 makeButton('Download App', handleDownloadClick),
-                makeButton('Web Version', () => Router.go('/sign-in')),
+                makeButton('Web Version', () => Router.go(backToMessenger ? '/messenger' : '/sign-in')),
             ];
 
         super('section', {
@@ -261,7 +273,12 @@ export default class LandingPage extends Block<ILandingPageProps> {
         pigeonState = 'holding';
         prepareEnvelope();
 
-        // Signed-in users go straight to their chats.
+        // Signed-in users go straight to their chats, unless they came here
+        // from the messenger on purpose.
+        if (cameFromMessenger) {
+            cameFromMessenger = false;
+            return;
+        }
         authApi.getUser()
             .then(() => {
                 if (window.location.pathname === '/') {

@@ -129,6 +129,28 @@
     }
 }
 
+// The messenger without its frame, edge to edge.
+@mixin chat-edge-to-edge {
+    max-width: none;
+
+    // No border left to wobble: a still background keeps the edges closed.
+    > .window__frame {
+        border: 0;
+        box-shadow: none;
+        filter: none;
+        animation: none;
+    }
+}
+
+// The square button of the title bar: the window fills the whole tab.
+#app:has(.chat_maximized) {
+    padding: 0;
+}
+
+.chat_maximized {
+    @include chat-edge-to-edge;
+}
+
 // Installed app: the system window already is a window with a title bar, so
 // the messenger drops its own frame and title and fills it edge to edge.
 @media (display-mode: standalone), (display-mode: window-controls-overlay) {
@@ -137,18 +159,10 @@
     }
 
     .chat {
-        max-width: none;
+        @include chat-edge-to-edge;
 
         > .window__titlebar {
             display: none;
-        }
-
-        // No border left to wobble: a still background keeps the edges closed.
-        > .window__frame {
-            border: 0;
-            box-shadow: none;
-            filter: none;
-            animation: none;
         }
 
         // Room for the home indicator of phones without a home button.
@@ -156,5 +170,12 @@
         &__sidebar-content {
             padding-bottom: max(14px, env(safe-area-inset-bottom));
         }
+    }
+}
+
+// On a phone the window already takes the whole screen.
+@media (width <= 720px) {
+    .chat .window__maximize {
+        display: none;
     }
 }
