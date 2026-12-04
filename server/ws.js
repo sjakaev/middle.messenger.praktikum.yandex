@@ -53,12 +53,32 @@ const markRead = db.prepare(`
     UPDATE chat_users SET last_read_id = MAX(last_read_id, ?) WHERE chat_id = ? AND user_id = ?
 `);
 
+// Read receipts: a message of mine is read once anybody else in the chat has
+// read up to it, so one number per chat and reader is enough.
+const othersReadUpTo = db.prepare(`
+    SELECT COALESCE(MAX(last_read_id), 0) AS id FROM chat_users WHERE chat_id = ? AND user_id != ?
+`);
+
+const latestMessageId = db.prepare('SELECT MAX(id) AS id FROM messages WHERE chat_id = ?');
+
+const sendReadState = (client) => {
+    const { id } = othersReadUpTo.get(client.chatId, client.userId);
+    client.send(JSON.stringify({ type: 'read', last_read_id: id }));
+};
+
+// Everybody with the chat open learns how far the others have read.
+function broadcastReadState(chatId) {
+    chatSockets.get(chatId)?.forEach(sendReadState);
+}
+
 function sendOldMessages(socket, offset) {
     const messages = getMessages(socket.chatId, OLD_MESSAGES_LIMIT, Number(offset) || 0);
     if (messages.length) {
         markRead.run(messages[0].id, socket.chatId, socket.userId);
     }
     socket.send(JSON.stringify(messages));
+    // Opening a chat reads it: the others see their messages turn read.
+    broadcastReadState(socket.chatId);
 }
 
 // Scrolling up: the page before the oldest message the client has. The answer
@@ -78,6 +98,7 @@ function deliver(message) {
         client.send(JSON.stringify(message));
         markRead.run(message.id, client.chatId, client.userId);
     });
+    broadcastReadState(message.chat_id);
     notifyAboutMessage(message, new Set(clients.map((client) => client.userId)));
 }
 
@@ -90,7 +111,12 @@ function broadcastMessage(socket, content) {
 
     const stubReply = getStubReply(socket.chatId, socket.userId);
     if (stubReply) {
-        socket.send(JSON.stringify({ type: 'typing', user_id: stubReply.userId }));
+        // The demo contact reads the message, then starts typing.
+        setTimeout(() => {
+            markRead.run(latestMessageId.get(socket.chatId).id, socket.chatId, stubReply.userId);
+            broadcastReadState(socket.chatId);
+            socket.send(JSON.stringify({ type: 'typing', user_id: stubReply.userId }));
+        }, STUB_REPLY_DELAY_MS / 3);
         setTimeout(() => {
             deliver(addMessage(socket.chatId, stubReply.userId, stubReply.content));
         }, STUB_REPLY_DELAY_MS);

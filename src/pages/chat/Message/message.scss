@@ -37,6 +37,27 @@
         white-space: nowrap;
     }
 
+    // One tick: the message reached the server. Two: somebody has read it.
+    &__status {
+        width: 15px;
+        height: 9px;
+        margin-left: 2px;
+        vertical-align: 0;
+        fill: none;
+        stroke: currentcolor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    &__status-second {
+        display: none;
+    }
+
+    &__status_read &__status-second {
+        display: inline;
+    }
+
     &__author {
         margin: 0 0 2px 2px;
         font-family: var(--font-title);

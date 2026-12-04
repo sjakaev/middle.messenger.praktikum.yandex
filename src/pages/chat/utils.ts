@@ -249,6 +249,21 @@ const showNewMessage = () => {
     }
 };
 
+// Read receipts: the others in the chat have read everything up to this id.
+let othersReadId = 0;
+
+// Own messages the others have read get the second tick.
+const markReadMessages = () => {
+    document.querySelectorAll('.chat-message__status:not(.chat-message__status_read)')
+        .forEach((status) => {
+            const id = Number(status.closest('.chat-message')?.getAttribute('data-message-id'));
+            if (id && id <= othersReadId) {
+                status.classList.add('chat-message__status_read');
+                status.setAttribute('aria-label', 'Read');
+            }
+        });
+};
+
 const renderMessage = (message: any, userId: number, isOlder = false) => {
     const isResponse = message.user_id !== userId;
     const author = isResponse && !activeChatIsDirect ? {
@@ -259,12 +274,14 @@ const renderMessage = (message: any, userId: number, isOlder = false) => {
     const view = new Message(message, isResponse, author);
     if (isOlder) {
         view.addOlderMessage();
+        markReadMessages();
         return;
     }
     // Someone reading the history is not thrown down to a new message;
     // one's own message and a reader at the bottom do follow it.
     const follow = !isResponse || isAtConversationEnd();
     view.addMessage(follow);
+    markReadMessages();
     if (follow) {
         hideNewMessages();
     } else {
@@ -351,6 +368,7 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
 
     resetHistory();
     hideNewMessages();
+    othersReadId = 0;
     watchHistoryScroll();
 
     socket.addEventListener('open', () => {
@@ -391,6 +409,10 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
             rememberHistoryPage(data.messages);
             data.messages.forEach((message: any) => renderMessage(message, userId, true));
             fillChatWindow();
+            return;
+        } else if (data.type === 'read') {
+            othersReadId = Math.max(othersReadId, Number(data.last_read_id) || 0);
+            markReadMessages();
             return;
         } else if (data.type === 'typing') {
             showTyping(data);
