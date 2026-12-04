@@ -225,6 +225,30 @@ const isAtConversationEnd = () => {
     return !body || Math.abs(body.scrollTop) < CONVERSATION_END_PX;
 };
 
+// The button over the conversation that counts new messages arrived below
+// while the reader is up in the history.
+let unseenCount = 0;
+
+const getNewMessagesButton = () => document
+    .querySelector('.chat-window-body__new') as HTMLButtonElement | null;
+
+const hideNewMessages = () => {
+    unseenCount = 0;
+    const button = getNewMessagesButton();
+    if (button) {
+        button.hidden = true;
+    }
+};
+
+const showNewMessage = () => {
+    unseenCount += 1;
+    const button = getNewMessagesButton();
+    if (button) {
+        button.textContent = `↓ ${unseenCount} new ${unseenCount === 1 ? 'message' : 'messages'}`;
+        button.hidden = false;
+    }
+};
+
 const renderMessage = (message: any, userId: number, isOlder = false) => {
     const isResponse = message.user_id !== userId;
     const author = isResponse && !activeChatIsDirect ? {
@@ -235,10 +259,16 @@ const renderMessage = (message: any, userId: number, isOlder = false) => {
     const view = new Message(message, isResponse, author);
     if (isOlder) {
         view.addOlderMessage();
+        return;
+    }
+    // Someone reading the history is not thrown down to a new message;
+    // one's own message and a reader at the bottom do follow it.
+    const follow = !isResponse || isAtConversationEnd();
+    view.addMessage(follow);
+    if (follow) {
+        hideNewMessages();
     } else {
-        // Someone reading the history is not thrown down to a new message;
-        // one's own message and a reader at the bottom do follow it.
-        view.addMessage(!isResponse || isAtConversationEnd());
+        showNewMessage();
     }
 };
 
@@ -286,9 +316,23 @@ const loadOlderMessages = () => {
 // A page that does not fill the window cannot be scrolled: load the next one.
 const fillChatWindow = () => requestAnimationFrame(loadOlderMessages);
 
-// The body element lives as long as the page, the listener is added once.
+const handleChatScroll = () => {
+    loadOlderMessages();
+    if (isAtConversationEnd()) {
+        hideNewMessages();
+    }
+};
+
+const showConversationEnd = () => {
+    getChatBody()?.scrollTo({ top: 0, behavior: 'smooth' });
+    hideNewMessages();
+};
+
+// The body element lives as long as the page: the same handlers are added
+// once (addEventListener ignores a repeated function).
 const watchHistoryScroll = () => {
-    getChatBody()?.addEventListener('scroll', loadOlderMessages, { passive: true });
+    getChatBody()?.addEventListener('scroll', handleChatScroll, { passive: true });
+    getNewMessagesButton()?.addEventListener('click', showConversationEnd);
 };
 
 const socketСonnection = async (chatId: number, token: string, chatPage: any) => {
@@ -306,6 +350,7 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
     }, PING_INTERVAL_MS);
 
     resetHistory();
+    hideNewMessages();
     watchHistoryScroll();
 
     socket.addEventListener('open', () => {

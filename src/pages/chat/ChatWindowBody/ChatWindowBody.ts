@@ -6,7 +6,7 @@ export default class ChatWindowBody extends Block<IChatWindowBody> {
     constructor() {
         super('div', {
             attr: {
-                class: 'chat-window-body',
+                class: 'chat-window-body-frame',
             },
         });
     }

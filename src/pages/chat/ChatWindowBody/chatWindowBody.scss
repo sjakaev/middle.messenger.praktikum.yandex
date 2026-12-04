@@ -1,9 +1,19 @@
+// Holds the scrolling body and the "new messages" button floating over it.
+.chat-window-body-frame {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
 .chat-window-body {
     display: flex;
     padding: 16px 20px;
     overscroll-behavior: contain;
     overflow: auto;
-    flex-grow: 1;
+    flex: 1 1 auto;
+    min-height: 0;
     flex-direction: column-reverse;
 
     &__messages-wrapper {
@@ -15,6 +25,33 @@
         overflow-y: visible;
 
         @include boil(soft);
+    }
+
+    // Shown while reading older messages when new ones arrive below.
+    &__new {
+        position: absolute;
+        z-index: 5;
+        bottom: 14px;
+        left: 50%;
+        padding: 2px 16px;
+        background: var(--coral);
+        border: var(--line) solid var(--ink);
+        box-shadow: -3px 3px 0 var(--ink);
+        color: var(--ink);
+        font-family: var(--font-title);
+        font-size: 18px;
+        white-space: nowrap;
+        transform: translateX(-50%);
+
+        @include boil(strong);
+
+        &[hidden] {
+            display: none;
+        }
+
+        &:hover {
+            background: var(--orange);
+        }
     }
 
     // The body is column-reverse, so the first child sits under the messages.
