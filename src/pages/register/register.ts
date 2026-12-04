@@ -121,7 +121,7 @@ const handlerAuthLinkClick = (event: Event) => {
     event.preventDefault();
     event.stopPropagation();
 
-    Router.go('/');
+    Router.go('/sign-in');
 };
 
 const inputEmail: Input = new Input('div', {

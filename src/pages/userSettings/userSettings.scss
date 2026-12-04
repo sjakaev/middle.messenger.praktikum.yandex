@@ -63,3 +63,10 @@
         }
     }
 }
+
+@media (width <= 720px) {
+    .user-settings-form__field-input,
+    .change-password-form__field-input {
+        max-width: 55%;
+    }
+}

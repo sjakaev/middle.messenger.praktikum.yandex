@@ -48,6 +48,9 @@ export interface IChatPageProps {
     chatWindowBody: ChatWindowBody;
     chats: IChatListItem[];
     activeChat?: any;
+    canEnableNotifications?: boolean;
+    // eslint-disable-next-line no-unused-vars
+    events?: { [key: string]: (event: Event) => void };
     chatId?: number;
     chatUsers?: any;
 }

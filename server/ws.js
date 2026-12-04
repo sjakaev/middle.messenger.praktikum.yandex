@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import db from './db.js';
 import { addMessage, getMessages, getStubReply } from './friends.js';
+import { notifyAboutMessage } from './push.js';
 
 const TOKEN_TTL_MS = 60 * 1000;
 const OLD_MESSAGES_LIMIT = 20;
@@ -55,10 +56,12 @@ function sendOldMessages(socket, offset) {
 }
 
 function deliver(message) {
-    chatSockets.get(message.chat_id)?.forEach((client) => {
+    const clients = [...(chatSockets.get(message.chat_id) ?? [])];
+    clients.forEach((client) => {
         client.send(JSON.stringify(message));
         markRead.run(message.id, client.chatId, client.userId);
     });
+    notifyAboutMessage(message, new Set(clients.map((client) => client.userId)));
 }
 
 function broadcastMessage(socket, content) {

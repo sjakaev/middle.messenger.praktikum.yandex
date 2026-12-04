@@ -70,7 +70,7 @@ export async function componentInit(сhatList: any) {
         });
     } catch (error: any) {
         if (error?.reason === 'Cookie is not valid') {
-            Router.go('/');
+            Router.go('/sign-in');
             return;
         }
         // eslint-disable-next-line
@@ -155,6 +155,16 @@ const closeActiveSocket = () => {
     hideTyping();
     activeSocket?.close();
     activeSocket = null;
+};
+
+// Back to the lists: on a phone the open chat covers them.
+export const closeChat = () => {
+    closeActiveSocket();
+    activeChatId = null;
+    if (activeChatPage) {
+        activeChatPage.setProps({ activeChat: undefined });
+        refreshLists(activeChatPage);
+    }
 };
 
 export const createNewChat = async (event: Event, сhatList: any) => {

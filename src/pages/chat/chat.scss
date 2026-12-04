@@ -46,7 +46,21 @@
     &__user-settings {
         display: flex;
         justify-content: flex-end;
+        align-items: center;
         padding: 10px 14px 6px;
+    }
+
+    &__notify {
+        margin-right: auto;
+        padding: 1px 10px;
+        background: var(--slate);
+        border: 2px solid var(--ink);
+        color: var(--ink);
+        font-size: 13px;
+
+        &:hover {
+            background: var(--orange);
+        }
     }
 
     &__user-settings-button {
@@ -85,5 +99,32 @@
         text-align: center;
 
         @include boil(soft);
+    }
+}
+
+// Phone: one column. The lists fill the window until a chat is opened,
+// then the chat takes their place; the back button in its header returns.
+@media (width <= 720px) {
+    .chat {
+        &__sidebar {
+            width: 100%;
+            border-right: 0;
+        }
+
+        &__window {
+            display: none;
+        }
+
+        &_opened &__sidebar {
+            display: none;
+        }
+
+        &_opened &__window {
+            display: flex;
+        }
+
+        &__window-footer {
+            padding: 10px 10px 12px 14px;
+        }
     }
 }

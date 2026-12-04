@@ -3,11 +3,11 @@ import { LOGO_URL, windowFrame, windowTitlebar } from '../../components/window/t
 const tmp = `
     <main class="card window">
         ${windowFrame}
-        ${windowTitlebar('kurlyk.exe')}
+        ${windowTitlebar('kurlik.exe')}
         <div class="login window__body">
             <div class="login__brand">
-                <img class="login__logo" src="${LOGO_URL}" alt="Kurlyk logo" />
-                <h1 class="login__title">Kurlyk</h1>
+                <img class="login__logo" src="${LOGO_URL}" alt="Kurlik logo" />
+                <h1 class="login__title">Kurlik</h1>
             </div>
             <p class="login__tagline">Messages by carrier pigeon. RFC 1149 compliant.</p>
             {{{ loginForm }}}

@@ -57,6 +57,13 @@ db.exec(`
     );
 
     CREATE INDEX IF NOT EXISTS messages_chat_idx ON messages (chat_id, id);
+
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+        endpoint TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL
+    );
 `);
 
 // Registration needs only login and password now: older databases still have

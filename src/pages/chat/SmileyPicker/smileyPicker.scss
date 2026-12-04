@@ -77,3 +77,9 @@
         }
     }
 }
+
+@media (width <= 720px) {
+    .smiley-picker__panel {
+        right: -70px;
+    }
+}

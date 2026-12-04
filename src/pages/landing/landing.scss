@@ -1,0 +1,128 @@
+$sprite-frames: 27;
+
+.landing {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 0 30px;
+    text-align: center;
+
+    &__pigeon-wrapper {
+        @include boil(soft);
+    }
+
+    // One frame of a horizontal sprite sheet cut from the videos; landing.ts
+    // moves background-position-x to show the other frames.
+    &__pigeon {
+        display: block;
+        width: 225px;
+        height: 320px;
+        background: url("/landing/pigeon.webp") 0 0 / #{$sprite-frames * 100%} 100% no-repeat;
+
+        &:focus-visible {
+            outline: 3px dashed var(--ink);
+            outline-offset: 4px;
+        }
+    }
+
+    // The name is a picture (public/landing/title.webp), so no font has to load for it.
+    &__title {
+        width: min(700px, 88vw);
+        margin-top: -20px;
+
+        @include boil(strong);
+
+        img {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+    }
+
+    &__tagline {
+        margin-top: 18px;
+        font-size: clamp(18px, 3vw, 32px);
+
+        @include boil(soft);
+    }
+
+    &__actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 22px 30px;
+        margin-top: 30px;
+    }
+
+    &__button {
+        width: auto;
+        min-width: 240px;
+        padding: 10px 30px;
+        font-size: 28px;
+    }
+}
+
+// The envelope lives on <body>: it leaves the pigeon and the page. It is in the
+// page from the start (invisible), so it is already decoded when it has to appear.
+.landing-envelope {
+    position: fixed;
+    z-index: 100;
+    top: 0;
+    left: 0;
+    opacity: 0;
+    pointer-events: none;
+
+    // A bigger target: the envelope is small and moving.
+    box-sizing: content-box;
+    margin: -70px;
+    padding: 70px;
+    cursor: var(--cursor-hand);
+
+    &_falling {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+.landing-letter {
+    position: fixed;
+    z-index: 200;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgb(17 17 17 / 35%);
+
+    &__window {
+        width: 440px;
+        max-width: 100%;
+    }
+
+    &__close {
+        background: none;
+        color: inherit;
+        font-size: 20px;
+        line-height: 1.4;
+
+        &:hover {
+            background: var(--coral);
+        }
+    }
+
+    &__to,
+    &__from {
+        font-family: var(--font-title);
+        font-size: 30px;
+        line-height: 1.1;
+    }
+
+    &__text {
+        margin: 12px 0 16px;
+        font-size: 18px;
+    }
+
+    &__from {
+        text-align: right;
+    }
+}

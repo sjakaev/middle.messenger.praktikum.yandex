@@ -10,6 +10,7 @@ import { IUser } from '../IChat.ts';
 import {
     formatUserList,
     refreshActiveLists,
+    closeChat,
 } from '../utils.ts';
 import { getResourceUrl } from '../../../api/config.ts';
 import { IChatWindowHeader } from './IChatWindowHeader.ts';
@@ -66,6 +67,11 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
             deleteUsersButton,
             events: {
                 change: (event: Event) => this.handlerAvatarChange(event),
+                click: (event: Event) => {
+                    if ((event.target as HTMLElement).closest('.chat-window-header__back')) {
+                        closeChat();
+                    }
+                },
             },
         });
     }

@@ -1,4 +1,7 @@
 import ContactList from './ContactList/ContactList.ts';
+import {
+    enableNotifications, shouldOfferNotifications, syncNotifications,
+} from '../../utils/push.ts';
 import AddFriend from './AddFriend/AddFriend.ts';
 import ChatList from './ChatList/ChatList.ts';
 import MessageSendForm from './MessageSendForm/MessageSendForm.ts';
@@ -84,7 +87,21 @@ export default class ChatPage extends Block<IChatPageProps> {
             chatWindowBody,
             messageSendForm,
             chats,
+            canEnableNotifications: shouldOfferNotifications(),
+            events: {
+                click: (event: Event) => {
+                    if ((event.target as HTMLElement).closest('.chat__notify')) {
+                        enableNotifications()
+                            .catch(() => false)
+                            .then(() => this.setProps({
+                                canEnableNotifications: shouldOfferNotifications(),
+                            } as IChatPageProps));
+                    }
+                },
+            },
         });
+
+        syncNotifications();
 
         startListsRefresh(this);
     }

@@ -1,7 +1,9 @@
 import Router from './core/Router.ts';
+import { registerServiceWorker } from './utils/install.ts';
 
 import {
     LoginPage,
+    LandingPage,
     RegisterPage,
     QuickRegisterPage,
     ChatPage,
@@ -11,7 +13,8 @@ import {
 } from './pages/index.ts';
 
 Router
-    .use('/', LoginPage)
+    .use('/', LandingPage)
+    .use('/sign-in', LoginPage)
     .use('/error404', Error404Page)
     .use('/messenger', ChatPage)
     .use('/sign-up', QuickRegisterPage)
@@ -20,3 +23,5 @@ Router
     .use('/error500', Error500Page)
     .use('/settings', UserSettingsPage)
     .start();
+
+registerServiceWorker();

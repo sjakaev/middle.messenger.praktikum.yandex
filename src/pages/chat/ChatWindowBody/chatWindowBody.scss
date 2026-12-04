@@ -1,6 +1,7 @@
 .chat-window-body {
     display: flex;
     padding: 16px 20px;
+    overscroll-behavior: contain;
     overflow: auto;
     flex-grow: 1;
     flex-direction: column-reverse;
@@ -69,5 +70,11 @@
     30% {
         opacity: 1;
         transform: translateY(-3px);
+    }
+}
+
+@media (width <= 720px) {
+    .chat-window-body {
+        padding: 12px 12px 12px 16px;
     }
 }

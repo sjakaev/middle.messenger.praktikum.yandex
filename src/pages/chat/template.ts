@@ -1,13 +1,16 @@
 import { LOGO_URL, windowFrame, windowTitlebar } from '../../components/window/titlebar.ts';
 
 const tmp = `
-    <main class="chat window">
+    <main class="chat window{{#if activeChat}} chat_opened{{/if}}">
         ${windowFrame}
-        ${windowTitlebar('kurlyk.exe', LOGO_URL)}
+        ${windowTitlebar('kurlik.exe', LOGO_URL)}
         <div class="chat__wrapper">
             <div class="chat__sidebar">
                 <div class="chat__sidebar-content">
                     <div class="chat__user-settings">
+                        {{#if canEnableNotifications}}
+                            <button class="chat__notify" type="button">Turn on notifications</button>
+                        {{/if}}
                         {{{ userSettingsButton }}}
                     </div>
                     {{{ addFriend }}}
