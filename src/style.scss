@@ -1,4 +1,5 @@
 @import "./src/variables";
+@import "./src/fonts";
 @import "./src/boil";
 @import "./src/components/window/window";
 @import "./src/components/input/input";
@@ -9,6 +10,7 @@
 @import "./src/pages/chat/chat";
 @import "./src/pages/register/register";
 @import "./src/pages/login/login";
+@import "./src/pages/landing/landing";
 @import "./src/pages/userSettings/userSettings";
 @import "./src/pages/userSettings/components/userSettingsForm/userSettingsForm";
 @import "./src/pages/userSettings/components/changePasswordForm/changePasswordForm";
@@ -71,4 +73,28 @@ input[type="file"] {
 .card {
     width: 380px;
     max-width: 100%;
+}
+
+@media (width <= 720px) {
+    #app {
+        // dvh follows the phone's collapsing address bar
+        height: 100dvh;
+        padding: 8px 6px 14px 14px;
+    }
+
+    .window {
+        &__frame {
+            box-shadow: -6px 6px 0 var(--ink);
+        }
+
+        &__body {
+            padding: 16px 18px 22px;
+        }
+    }
+
+    // iOS zooms the page into inputs with a font smaller than 16px
+    input,
+    select {
+        font-size: 16px !important;
+    }
 }

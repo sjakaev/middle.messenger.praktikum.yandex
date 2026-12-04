@@ -104,3 +104,29 @@
         }
     }
 }
+
+.chat-window-header__back {
+    display: none;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    background-color: var(--slate);
+    border: 2px solid var(--ink);
+    color: var(--ink);
+    font-size: 20px;
+    line-height: 1;
+}
+
+@media (width <= 720px) {
+    .chat-window-header {
+        padding: 8px 10px;
+
+        &__back {
+            display: block;
+        }
+
+        &__title {
+            font-size: 22px;
+        }
+    }
+}

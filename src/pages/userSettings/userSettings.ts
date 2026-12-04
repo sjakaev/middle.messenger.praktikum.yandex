@@ -12,6 +12,7 @@ import UserSettingsForm from './components/userSettingsForm/userSettingsForm.ts'
 import ChangePasswordForm from './components/changePasswordForm/changePasswordForm.ts';
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import { getResourceUrl } from '../../api/config.ts';
+import { disableNotifications } from '../../utils/push.ts';
 
 const userAvatar = new Avatar({
     src: defaultAvatarIcon,
@@ -112,7 +113,8 @@ const handleLogOutClick = (event: Event) => {
     event.preventDefault();
     event.stopPropagation();
 
-    authApi.logout()
+    disableNotifications()
+        .then(() => authApi.logout())
         .then(() => Router.go('/'))
         // eslint-disable-next-line
         .catch((error) => alert(error));

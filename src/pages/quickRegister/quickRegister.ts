@@ -143,7 +143,7 @@ const authLink = new Link('div', {
         click: (event: Event) => {
             event.preventDefault();
             event.stopPropagation();
-            Router.go('/');
+            Router.go('/sign-in');
         },
     },
 });

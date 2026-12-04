@@ -1,6 +1,7 @@
 const tmp = `
     <div class="chat-window-header">
         <div class="chat-window-header__info">
+        <button class="chat-window-header__back" type="button" aria-label="Back to chats">←</button>
         {{#if isDirect}}
             <img class="chat-window-header__avatar" src="{{avatarUrl}}" alt="avatar" />
         {{else}}
