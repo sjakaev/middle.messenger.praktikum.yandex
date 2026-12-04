@@ -14,6 +14,7 @@ export default class Message extends Block {
             author,
             attr: {
                 class: `chat-message${isResponse ? ' chat-message_type_responce' : ''}`,
+                'data-message-id': String(messageInfo.id),
             },
         });
     }
