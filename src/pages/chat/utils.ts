@@ -216,14 +216,68 @@ export const sendMessage = (content: string) => {
 };
 
 // In group chats messages of other people are signed with a name and an avatar.
-const renderMessage = (message: any, userId: number) => {
+const renderMessage = (message: any, userId: number, isOlder = false) => {
     const isResponse = message.user_id !== userId;
     const author = isResponse && !activeChatIsDirect ? {
         name: message.user?.display_name || message.user?.login || 'Unknown',
         avatarUrl: getResourceUrl(message.user?.avatar) || defaultAvatarIcon,
     } : undefined;
 
-    new Message(message, isResponse, author).addMessage();
+    const view = new Message(message, isResponse, author);
+    if (isOlder) {
+        view.addOlderMessage();
+    } else {
+        view.addMessage();
+    }
+};
+
+// History comes in pages of this size; a shorter page means it is all there.
+const HISTORY_PAGE_SIZE = 20;
+// Start loading the next page this close to the top of the conversation.
+const HISTORY_PRELOAD_PX = 200;
+
+const history = {
+    oldestId: Infinity,
+    hasMore: false,
+    isLoading: false,
+};
+
+const resetHistory = () => {
+    Object.assign(history, { oldestId: Infinity, hasMore: false, isLoading: false });
+};
+
+const rememberHistoryPage = (messages: any[]) => {
+    messages.forEach((message) => {
+        history.oldestId = Math.min(history.oldestId, message.id);
+    });
+    history.hasMore = messages.length === HISTORY_PAGE_SIZE;
+    history.isLoading = false;
+};
+
+const getChatBody = () => document.querySelector('.chat-window-body') as HTMLElement | null;
+
+// The body is column-reverse: scrollTop is 0 at the newest message and goes
+// negative upwards, so the distance to the top is what is left of the range.
+const isNearHistoryTop = (body: HTMLElement) => (
+    body.scrollHeight - body.clientHeight - Math.abs(body.scrollTop) < HISTORY_PRELOAD_PX
+);
+
+const loadOlderMessages = () => {
+    const body = getChatBody();
+    if (!body || !history.hasMore || history.isLoading
+        || activeSocket?.readyState !== WebSocket.OPEN || !isNearHistoryTop(body)) {
+        return;
+    }
+    history.isLoading = true;
+    activeSocket.send(JSON.stringify({ type: 'get older', content: history.oldestId }));
+};
+
+// A page that does not fill the window cannot be scrolled: load the next one.
+const fillChatWindow = () => requestAnimationFrame(loadOlderMessages);
+
+// The body element lives as long as the page, the listener is added once.
+const watchHistoryScroll = () => {
+    getChatBody()?.addEventListener('scroll', loadOlderMessages, { passive: true });
 };
 
 const socketСonnection = async (chatId: number, token: string, chatPage: any) => {
@@ -239,6 +293,9 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
             socket.send(JSON.stringify({ type: 'ping' }));
         }
     }, PING_INTERVAL_MS);
+
+    resetHistory();
+    watchHistoryScroll();
 
     socket.addEventListener('open', () => {
         const messagesWrapper = document
@@ -269,7 +326,16 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
         }
 
         if (Array.isArray(data)) {
+            // The first page: the newest messages, oldest of them first.
+            rememberHistoryPage(data);
             data.reverse().forEach((message: any) => renderMessage(message, userId));
+            fillChatWindow();
+        } else if (data.type === 'older') {
+            // Newest first, each one put on top: the oldest ends up highest.
+            rememberHistoryPage(data.messages);
+            data.messages.forEach((message: any) => renderMessage(message, userId, true));
+            fillChatWindow();
+            return;
         } else if (data.type === 'typing') {
             showTyping(data);
             return;

@@ -32,6 +32,11 @@ export default class Message extends Block {
         Message.scrollToLastMessage();
     }
 
+    // History loaded while scrolling up goes above everything shown.
+    addOlderMessage() {
+        document.querySelector('.chat-window-body__messages-wrapper')?.prepend(this._element);
+    }
+
     render() {
         return this.compile(template, this._props);
     }

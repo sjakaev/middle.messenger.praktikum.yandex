@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import db from './db.js';
-import { addMessage, getMessages, getStubReply } from './friends.js';
+import {
+    addMessage, getMessages, getMessagesBefore, getStubReply,
+} from './friends.js';
 import { notifyAboutMessage } from './push.js';
 
 const TOKEN_TTL_MS = 60 * 1000;
@@ -57,6 +59,17 @@ function sendOldMessages(socket, offset) {
         markRead.run(messages[0].id, socket.chatId, socket.userId);
     }
     socket.send(JSON.stringify(messages));
+}
+
+// Scrolling up: the page before the oldest message the client has. The answer
+// is marked, so the client can tell it from the first page.
+function sendOlderMessages(socket, beforeId) {
+    const id = Number(beforeId);
+    if (!Number.isInteger(id) || id < 1) {
+        return;
+    }
+    const messages = getMessagesBefore(socket.chatId, id, OLD_MESSAGES_LIMIT);
+    socket.send(JSON.stringify({ type: 'older', before: id, messages }));
 }
 
 function deliver(message) {
@@ -122,6 +135,8 @@ function handleMessage(socket, raw) {
         broadcastMessage(socket, data.content);
     } else if (data.type === 'get old') {
         sendOldMessages(socket, data.content);
+    } else if (data.type === 'get older') {
+        sendOlderMessages(socket, data.content);
     } else if (data.type === 'typing') {
         broadcastTyping(socket);
     } else if (data.type === 'ping') {
