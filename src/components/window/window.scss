@@ -30,6 +30,17 @@
         @include boil(strong);
     }
 
+    &__title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    &__icon {
+        width: 30px;
+        height: 30px;
+    }
+
     &__controls {
         display: flex;
 

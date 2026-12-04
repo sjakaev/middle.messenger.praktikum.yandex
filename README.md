@@ -1,5 +1,5 @@
-# Messenger
-Welcome to **Messenger** — a modern web application for messaging, developed using cutting-edge frontend technologies. This project was created as part of the frontend developer course at Yandex and demonstrates my skills in building complex web applications from scratch.
+# Kurlyk
+Welcome to **Kurlyk** ("курлык", the sound a pigeon makes) — a messenger delivered by carrier pigeons, as described in RFC 1149. In other words, a modern web application for messaging, developed using cutting-edge frontend technologies. This project was created as part of the frontend developer course at Yandex and demonstrates my skills in building complex web applications from scratch.
 
 ## 📌 Project Description
 **Messenger** is a single-page application (SPA) that provides full messaging functionality:

@@ -12,7 +12,7 @@ const errorInfo = new ErrorInfo(
     'div',
     {
         code: '404',
-        message: 'Page not found',
+        message: 'The pigeon got lost',
         attr: {
             class: 'error-info',
         },
