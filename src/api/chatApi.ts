@@ -41,5 +41,3 @@ class Api extends BaseAPI {
 const chatApi = new Api();
 export default chatApi;
 
-// for browser testing
-(window as any).chatApi = chatApi;

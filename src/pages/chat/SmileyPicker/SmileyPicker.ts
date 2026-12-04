@@ -32,6 +32,7 @@ export default class SmileyPicker extends Block<ISmileyPickerProps> {
                         onPick(item.dataset.code!);
                         this._element.classList.remove(OPEN_CLASS);
                     } else if (target.closest('.smiley-picker__toggle')) {
+                        this.loadImages();
                         this._element.classList.toggle(OPEN_CLASS);
                     }
                 },
@@ -42,6 +43,15 @@ export default class SmileyPicker extends Block<ISmileyPickerProps> {
             if (!this._element.contains(event.target as Node)) {
                 this._element.classList.remove(OPEN_CLASS);
             }
+        });
+    }
+
+    // The picker exists from the start on every page; its 25 pictures are
+    // fetched only when somebody opens it for the first time.
+    loadImages() {
+        this._element.querySelectorAll('img[data-src]').forEach((image: HTMLImageElement) => {
+            image.setAttribute('src', image.dataset.src!);
+            image.removeAttribute('data-src');
         });
     }
 

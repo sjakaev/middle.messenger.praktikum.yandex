@@ -1,18 +1,23 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import multer from 'multer';
 import db, { UPLOADS_DIR } from './db.js';
 import {
-    hashPassword, verifyPassword, getSessionUserId, startSession, endSession, requireAuth,
+    hashPassword, verifyPassword, getSessionUserId, startSession, endSession, endOtherSessions,
+    requireAuth,
 } from './auth.js';
+import { sameOriginOnly, rateLimit, handleAsync } from './security.js';
 import { issueSocketToken, closeChatSockets } from './ws.js';
 import { befriendStubs, ensureDirectChat, isDirectChat } from './friends.js';
 import { PUBLIC_KEY, saveSubscription, removeSubscription } from './push.js';
 
 const USER_FIELDS = `id, first_name, second_name, display_name, login, email, phone, avatar,
     gender`;
+// What one user may see about another: no email, phone or gender.
+const PUBLIC_USER_FIELDS = 'id, login, display_name, avatar';
 const DEFAULT_AVATARS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'avatars');
 // Files in server/avatars: a user gets a random one from the pool of their gender.
 const DEFAULT_AVATAR_COUNTS = { male: 5, female: 5, neutral: 7 };
@@ -115,6 +120,39 @@ const upload = multer({
     },
 }).single('avatar');
 
+// A replaced avatar is not used anywhere else: its file can go.
+function removeUpload(avatar) {
+    if (typeof avatar === 'string' && /^\/[a-f0-9]{32}\.(png|jpg|gif|webp)$/.test(avatar)) {
+        fs.rm(path.join(UPLOADS_DIR, path.basename(avatar)), { force: true }, () => {});
+    }
+}
+
+// Push services the browsers use. The server sends requests to the address of
+// a subscription, so it must not be an arbitrary one.
+const PUSH_HOSTS = [
+    'fcm.googleapis.com', 'android.googleapis.com', 'updates.push.services.mozilla.com',
+    'push.services.mozilla.com', 'web.push.apple.com', 'notify.windows.com',
+];
+
+const isPushEndpoint = (endpoint) => {
+    try {
+        const url = new URL(endpoint);
+        return url.protocol === 'https:' && PUSH_HOSTS
+            .some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`));
+    } catch {
+        return false;
+    }
+};
+
+const FIFTEEN_MINUTES = 15 * 60 * 1000;
+const signinLimits = [
+    // guessing the password of one account
+    rateLimit({ windowMs: FIFTEEN_MINUTES, max: 10, key: (req) => `${req.ip}|${req.body?.login}` }),
+    // trying many accounts from one address
+    rateLimit({ windowMs: FIFTEEN_MINUTES, max: 50, key: (req) => req.ip }),
+];
+const signupLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, key: (req) => req.ip });
+
 function requireFile(req) {
     if (!req.file) {
         throw new ApiError(400, 'avatar is required');
@@ -124,16 +162,16 @@ function requireFile(req) {
 
 const api = express.Router();
 
+api.use(sameOriginOnly);
 api.use(express.json());
 
 api.use('/resources/default', express.static(DEFAULT_AVATARS_DIR, { maxAge: '7d' }));
-api.use('/resources', express.static(UPLOADS_DIR, {
-    setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
-}));
+// Uploaded files get a new random name each time, so they never change.
+api.use('/resources', express.static(UPLOADS_DIR, { immutable: true, maxAge: '365d' }));
 
 // --- auth ---
 
-api.post('/auth/signup', (req, res) => {
+api.post('/auth/signup', signupLimit, handleAsync(async (req, res) => {
     validate(req.body, ['login', 'password'], OPTIONAL_PROFILE_FIELDS);
     const {
         first_name: firstName, second_name: secondName, login, email, phone, password,
@@ -143,6 +181,7 @@ api.post('/auth/signup', (req, res) => {
         throw new ApiError(400, 'gender is not valid');
     }
 
+    const passwordHash = await hashPassword(password);
     try {
         const { lastInsertRowid } = db.prepare(`
             INSERT INTO users (
@@ -157,7 +196,7 @@ api.post('/auth/signup', (req, res) => {
             login,
             email || null,
             phone || null,
-            hashPassword(password),
+            passwordHash,
             gender,
             pickDefaultAvatar(gender),
         );
@@ -168,21 +207,21 @@ api.post('/auth/signup', (req, res) => {
     } catch (error) {
         rethrowUniqueViolation(error);
     }
-});
+}));
 
-api.post('/auth/signin', (req, res) => {
+api.post('/auth/signin', ...signinLimits, handleAsync(async (req, res) => {
     if (getSessionUserId(req)) {
         throw new ApiError(400, 'User already in system');
     }
     const { login, password } = req.body ?? {};
     const user = db.prepare('SELECT id, password_hash FROM users WHERE login = ?')
         .get(String(login));
-    if (!user || !verifyPassword(String(password), user.password_hash)) {
+    if (!user || !await verifyPassword(String(password), user.password_hash)) {
         throw new ApiError(401, 'Login or password is incorrect');
     }
     startSession(req, res, user.id);
     res.json('OK');
-});
+}));
 
 api.post('/auth/logout', (req, res) => {
     endSession(req, res);
@@ -225,26 +264,36 @@ api.put('/user/profile', (req, res) => {
 });
 
 api.put('/user/profile/avatar', upload, (req, res) => {
+    const previous = db.prepare('SELECT avatar FROM users WHERE id = ?').get(req.userId)?.avatar;
     db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(requireFile(req), req.userId);
+    removeUpload(previous);
     res.json(getUser(req.userId));
 });
 
-api.put('/user/password', (req, res) => {
+api.put('/user/password', handleAsync(async (req, res) => {
     const { oldPassword, newPassword } = req.body ?? {};
     const user = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.userId);
-    if (!verifyPassword(String(oldPassword), user.password_hash)) {
+    if (!await verifyPassword(String(oldPassword), user.password_hash)) {
         throw new ApiError(400, 'Password is incorrect');
     }
     validate({ password: newPassword }, ['password']);
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?')
-        .run(hashPassword(newPassword), req.userId);
+        .run(await hashPassword(newPassword), req.userId);
+    endOtherSessions(req, req.userId);
     res.json('OK');
-});
+}));
 
+// Finds people by the start of their login; a query has to name at least one
+// character, so the list of all users cannot be read out page by page.
 api.post('/user/search', (req, res) => {
-    const login = String(req.body?.login ?? '').replace(/[%_\\]/g, '\\$&');
+    const query = String(req.body?.login ?? '').trim();
+    if (!query) {
+        res.json([]);
+        return;
+    }
+    const login = query.replace(/[%_\\]/g, '\\$&');
     const users = db
-        .prepare(`SELECT ${USER_FIELDS} FROM users WHERE login LIKE ? ESCAPE '\\' LIMIT 10`)
+        .prepare(`SELECT ${PUBLIC_USER_FIELDS} FROM users WHERE login LIKE ? ESCAPE '\\' LIMIT 10`)
         .all(`${login}%`);
     res.json(users);
 });
@@ -258,7 +307,7 @@ api.get('/chats', (req, res) => {
              WHERE m.chat_id = c.id AND m.id > cu.last_read_id AND m.user_id != cu.user_id
             ) AS unread_count,
             lm.content AS lm_content, lm.time AS lm_time,
-            u.first_name, u.second_name, u.avatar AS user_avatar, u.email, u.login, u.phone
+            u.display_name, u.avatar AS user_avatar, u.login
         FROM chat_users cu
         JOIN chats c ON c.id = cu.chat_id
         LEFT JOIN messages lm
@@ -276,12 +325,9 @@ api.get('/chats', (req, res) => {
         unread_count: row.unread_count,
         last_message: row.lm_time ? {
             user: {
-                first_name: row.first_name,
-                second_name: row.second_name,
-                avatar: row.user_avatar,
-                email: row.email,
                 login: row.login,
-                phone: row.phone,
+                display_name: row.display_name,
+                avatar: row.user_avatar,
             },
             time: row.lm_time,
             content: row.lm_content,
@@ -415,7 +461,7 @@ api.get('/push/key', (_req, res) => {
 
 api.post('/push/subscribe', (req, res) => {
     const { endpoint, keys } = req.body ?? {};
-    const isValid = typeof endpoint === 'string' && endpoint.startsWith('https://')
+    const isValid = typeof endpoint === 'string' && isPushEndpoint(endpoint)
         && typeof keys?.p256dh === 'string' && typeof keys?.auth === 'string';
     if (!isValid) {
         throw new ApiError(400, 'subscription is not valid');
@@ -433,7 +479,9 @@ api.put('/chats/avatar', upload, (req, res) => {
     const chatId = Number(req.body?.chatId);
     requireMembership(chatId, req.userId);
     requireGroupChat(chatId);
+    const previous = db.prepare('SELECT avatar FROM chats WHERE id = ?').get(chatId)?.avatar;
     db.prepare('UPDATE chats SET avatar = ? WHERE id = ?').run(requireFile(req), chatId);
+    removeUpload(previous);
     const chat = db.prepare('SELECT id, title, avatar, created_by FROM chats WHERE id = ?')
         .get(chatId);
     res.json(chat);

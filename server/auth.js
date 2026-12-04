@@ -1,20 +1,31 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import db from './db.js';
 
 export const COOKIE_NAME = 'authCookie';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-export function hashPassword(password) {
+// scrypt is slow on purpose; the async one keeps the server answering others meanwhile.
+const scrypt = promisify(crypto.scrypt);
+
+export async function hashPassword(password) {
     const salt = crypto.randomBytes(16).toString('hex');
-    const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-    return `${salt}:${hash}`;
+    const hash = await scrypt(password, salt, 64);
+    return `${salt}:${hash.toString('hex')}`;
 }
 
-export function verifyPassword(password, stored) {
-    const [salt, hash] = stored.split(':');
-    const candidate = crypto.scryptSync(password, salt, 64);
+export async function verifyPassword(password, stored) {
+    const [salt, hash] = String(stored).split(':');
+    if (!salt || !hash) {
+        return false;
+    }
+    const candidate = await scrypt(password, salt, 64);
     return crypto.timingSafeEqual(candidate, Buffer.from(hash, 'hex'));
 }
+
+// The database keeps only a hash of the session token: a copy of the
+// database alone does not let anyone sign in as its users.
+export const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
 function readCookie(req) {
     const header = req.headers.cookie || '';
@@ -31,7 +42,7 @@ export function getSessionUserId(req) {
     }
     const session = db
         .prepare('SELECT user_id FROM sessions WHERE token = ? AND expires_at > ?')
-        .get(token, Date.now());
+        .get(hashToken(token), Date.now());
     return session?.user_id ?? null;
 }
 
@@ -58,7 +69,7 @@ export function startSession(req, res, userId) {
     const token = crypto.randomBytes(32).toString('hex');
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
     db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)')
-        .run(token, userId, Date.now() + SESSION_TTL_MS);
+        .run(hashToken(token), userId, Date.now() + SESSION_TTL_MS);
     clearLegacyCookie(res);
     res.cookie(COOKIE_NAME, token, { ...cookieOptions(req), maxAge: SESSION_TTL_MS });
 }
@@ -66,10 +77,17 @@ export function startSession(req, res, userId) {
 export function endSession(req, res) {
     const token = readCookie(req);
     if (token) {
-        db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+        db.prepare('DELETE FROM sessions WHERE token = ?').run(hashToken(token));
     }
     clearLegacyCookie(res);
     res.clearCookie(COOKIE_NAME, cookieOptions(req));
+}
+
+// After a password change every other device has to sign in again.
+export function endOtherSessions(req, userId) {
+    const token = readCookie(req) ?? '';
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?')
+        .run(userId, hashToken(token));
 }
 
 export function requireAuth(req, res, next) {

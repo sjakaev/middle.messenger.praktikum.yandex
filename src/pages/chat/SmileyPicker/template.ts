@@ -5,7 +5,7 @@ const tmp = `
     <div class="smiley-picker__panel">
         {{#each smileys}}
             <button class="smiley-picker__item" type="button" data-code="{{code}}">
-                <img src="{{url}}" alt="smiley" />
+                <img data-src="{{url}}" alt="smiley" width="36" height="36" />
             </button>
         {{/each}}
     </div>

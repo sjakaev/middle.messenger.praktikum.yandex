@@ -103,7 +103,9 @@ export function getStubReply(chatId, senderId) {
     return content ? { userId: stub.user_id, content } : null;
 }
 
-function seedStubs() {
+async function seedStubs() {
+    // A random password nobody knows: the demo contacts cannot be signed in to.
+    const passwordHash = await hashPassword(crypto.randomBytes(32).toString('hex'));
     STUBS.forEach((stub) => {
         db.prepare(`
             INSERT OR IGNORE INTO users (login, display_name, avatar, password_hash)
@@ -112,7 +114,7 @@ function seedStubs() {
             stub.login,
             stub.displayName,
             stub.avatar,
-            hashPassword(crypto.randomBytes(32).toString('hex')),
+            passwordHash,
         );
         // eslint-disable-next-line no-param-reassign
         stub.id = db.prepare('SELECT id FROM users WHERE login = ?').get(stub.login).id;
@@ -124,4 +126,4 @@ function seedStubs() {
         .forEach(({ id }) => befriendStubs(id));
 }
 
-seedStubs();
+await seedStubs();

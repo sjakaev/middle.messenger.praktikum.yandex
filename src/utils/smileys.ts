@@ -7,7 +7,7 @@ const SMILEY_CODE = /:smile-(\d{1,2}):/g;
 const isSmiley = (index: number) => index >= 1 && index <= SMILEYS_COUNT;
 
 export const getSmileyCode = (index: number) => `:smile-${index}:`;
-export const getSmileyUrl = (index: number) => `/smileys/smile-${index}.png`;
+export const getSmileyUrl = (index: number) => `/smileys/smile-${index}.webp`;
 
 // Safe HTML of a message: the text is escaped, known codes become images.
 export const renderSmileys = (text: string) => Handlebars.escapeExpression(text)
