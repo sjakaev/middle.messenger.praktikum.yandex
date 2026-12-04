@@ -47,6 +47,23 @@ input[type="file"] {
     cursor: var(--cursor-hand);
 }
 
+// Fields the browser fills in by itself (saved login and password) get the
+// browser's own look: a pale blue background and a system font until the first
+// click. Keep them in the style of the page.
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+    box-shadow: 0 0 0 100px var(--cream) inset;
+    caret-color: var(--ink);
+    -webkit-text-fill-color: var(--ink);
+
+    // The font of autofilled text can be set only through its first line.
+    &::first-line {
+        font-family: var(--font-body);
+        font-size: 16px;
+    }
+}
+
 #app {
     display: flex;
     justify-content: center;
