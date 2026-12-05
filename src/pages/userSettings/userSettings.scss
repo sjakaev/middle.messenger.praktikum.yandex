@@ -119,3 +119,14 @@
     outline: 3px dashed var(--ink);
     outline-offset: 3px;
 }
+
+// Stretched over the tab, the profile keeps its narrow column in the middle.
+.profile.window_maximized {
+    width: 100%;
+}
+
+.profile.window_maximized > .window__body {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+}
