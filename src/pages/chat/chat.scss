@@ -6,6 +6,8 @@
     &__wrapper {
         position: relative;
         display: flex;
+        // Inside the frame's border: a highlighted chat must not paint over it.
+        margin: 0 var(--line) var(--line);
         flex: 1 1 auto;
         flex-direction: row;
         align-items: stretch;
@@ -132,6 +134,11 @@
 // The messenger without its frame, edge to edge.
 @mixin chat-edge-to-edge {
     max-width: none;
+
+    // There is no border to keep clear of.
+    .chat__wrapper {
+        margin: 0;
+    }
 
     // No border left to wobble: a still background keeps the edges closed.
     > .window__frame {
