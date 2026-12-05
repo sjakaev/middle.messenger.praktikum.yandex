@@ -7,6 +7,9 @@ export interface IChatWindowHeader {
     chatName: string;
     chatId: number;
     isDirect?: boolean;
+    isCreator?: boolean;
+    renameChatButton: Button,
+    deleteChatButton: Button,
     avatarUrl?: string;
     // eslint-disable-next-line no-unused-vars
     events?: { [key: string]: (event: Event) => void };

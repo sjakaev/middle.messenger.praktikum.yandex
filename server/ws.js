@@ -26,12 +26,19 @@ export function issueSocketToken(userId, chatId) {
     return token;
 }
 
-export function closeChatSockets(chatId, userId) {
+// The reason tells the client why: it then leaves the chat on its own.
+export function closeChatSockets(chatId, userId, reason = 'Removed from chat') {
     chatSockets.get(chatId)?.forEach((socket) => {
         if (userId === undefined || socket.userId === userId) {
-            socket.close(1000, 'Removed from chat');
+            socket.close(1000, reason);
         }
     });
+}
+
+// Something about the chat itself changed (its name): everybody in it learns.
+export function notifyChat(chatId, event) {
+    const payload = JSON.stringify(event);
+    chatSockets.get(chatId)?.forEach((socket) => socket.send(payload));
 }
 
 function consumeToken(url) {

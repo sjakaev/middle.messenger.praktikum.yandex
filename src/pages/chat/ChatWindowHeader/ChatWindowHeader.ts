@@ -55,6 +55,27 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
             },
         });
 
+        const renameChatButton = new Button('button', {
+            text: 'Rename chat',
+            attr: {
+                class: 'chat-window-header__menu-button',
+            },
+            events: {
+                click: (event: Event) => this.handlerRenameChat(event),
+            },
+        });
+
+        // Only the creator of a group chat may delete it, for everybody.
+        const deleteChatButton = new Button('button', {
+            text: 'Delete chat',
+            attr: {
+                class: 'chat-window-header__menu-button chat-window-header__menu-button_danger',
+            },
+            events: {
+                click: (event: Event) => this.handlerDeleteChat(event),
+            },
+        });
+
         const usersFormattedString = '';
 
         super('div', {
@@ -65,6 +86,8 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
             userSettingsButton,
             addUsersButton,
             deleteUsersButton,
+            renameChatButton,
+            deleteChatButton,
             events: {
                 change: (event: Event) => this.handlerAvatarChange(event),
                 click: (event: Event) => {
@@ -75,6 +98,46 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
             },
         });
     }
+
+    closeMenu() {
+        this._element.querySelector('.chat-window-header__settings-wrapper')
+            ?.classList.remove('chat-window-header__settings-wrapper_active');
+    }
+
+    handlerRenameChat = async (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeMenu();
+        // eslint-disable-next-line
+        const title = prompt('New name of the chat', this._props.chatName)?.trim();
+        if (!title || title === this._props.chatName) {
+            return;
+        }
+        try {
+            await chatApi.renameChat(Number(this._props.chatId), { title });
+            // The header and the lists change on the "chat" event of the socket.
+        } catch (error: any) {
+            // eslint-disable-next-line
+            alert(error?.reason || 'Error renaming the chat');
+        }
+    };
+
+    handlerDeleteChat = async (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeMenu();
+        // eslint-disable-next-line
+        if (!confirm(`Delete "${this._props.chatName}" with all its messages for every member?`)) {
+            return;
+        }
+        try {
+            await chatApi.deleteChat({ chatId: this._props.chatId });
+            closeChat();
+        } catch (error: any) {
+            // eslint-disable-next-line
+            alert(error?.reason || 'Error deleting the chat');
+        }
+    };
 
     handlerAvatarChange = async (event: Event) => {
         const input = event.target as HTMLInputElement;
