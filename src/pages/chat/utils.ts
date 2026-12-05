@@ -408,6 +408,10 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
 
     socket.addEventListener('close', (event) => {
         clearInterval(pingInterval);
+        // The chat was deleted or this user removed from it by somebody else.
+        if (socket === activeSocket && ['Chat deleted', 'Removed from chat'].includes(event.reason)) {
+            closeChat();
+        }
         // eslint-disable-next-line
         console.log(`Connection closed. Code: ${event.code} | Reason: ${event.reason}`);
     });
@@ -431,6 +435,10 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
             rememberHistoryPage(data.messages);
             data.messages.forEach((message: any) => renderMessage(message, userId, true));
             fillChatWindow();
+            return;
+        } else if (data.type === 'chat') {
+            chatPage._children.chatWindowHeader.setProps({ chatName: data.title });
+            refreshLists(chatPage);
             return;
         } else if (data.type === 'read') {
             othersReadId = Math.max(othersReadId, Number(data.last_read_id) || 0);
@@ -461,15 +469,19 @@ const getToken = async (chatId: number) => {
 };
 
 const openChat = async (
-    chat: { id: number, title: string, isDirect: boolean, avatarUrl?: string },
+    chat: {
+        id: number, title: string, isDirect: boolean, avatarUrl?: string, createdBy?: number,
+    },
     chatWindowHeader: any,
     chatPage: any,
 ) => {
     try {
         const usersResponse: any = await chatApi.getChatUsers(chat.id);
         const users: IUser[] = usersResponse.response;
+        const me: any = await authApi.getUser();
 
         chatWindowHeader.setProps({
+            isCreator: !chat.isDirect && chat.createdBy === me.response.id,
             chatName: chat.title,
             chatId: chat.id,
             isDirect: chat.isDirect,
@@ -504,6 +516,7 @@ export const openTheСhat = async (event: Event, chatWindowHeader: any, chatPage
         title: item?.title ?? '',
         isDirect,
         avatarUrl: item?.avatarUrl,
+        createdBy: item?.created_by,
     }, chatWindowHeader, chatPage);
 };
 

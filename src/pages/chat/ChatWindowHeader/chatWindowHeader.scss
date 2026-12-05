@@ -95,7 +95,8 @@
     }
 
     &__delete-user-button,
-    &__add-user-button {
+    &__add-user-button,
+    &__menu-button {
         padding: 2px 18px;
         background-color: transparent;
         color: var(--ink);
@@ -132,4 +133,8 @@
             font-size: 22px;
         }
     }
+}
+
+.chat-window-header__menu-button_danger {
+    color: var(--color-text-danger);
 }

@@ -10,7 +10,7 @@ import {
     requireAuth,
 } from './auth.js';
 import { sameOriginOnly, rateLimit, handleAsync } from './security.js';
-import { issueSocketToken, closeChatSockets } from './ws.js';
+import { issueSocketToken, closeChatSockets, notifyChat } from './ws.js';
 import { befriendStubs, ensureDirectChat, isDirectChat } from './friends.js';
 import { PUBLIC_KEY, saveSubscription, removeSubscription } from './push.js';
 
@@ -358,8 +358,24 @@ api.delete('/chats', (req, res) => {
     const chat = db.prepare('SELECT id, title, avatar, created_by FROM chats WHERE id = ?')
         .get(chatId);
     db.prepare('DELETE FROM chats WHERE id = ?').run(chatId);
-    closeChatSockets(chatId);
+    closeChatSockets(chatId, undefined, 'Chat deleted');
     res.json({ userId: req.userId, result: chat });
+});
+
+// Any member of a group chat may rename it.
+api.put('/chats/:id/title', (req, res) => {
+    const chatId = Number(req.params.id);
+    requireMembership(chatId, req.userId);
+    requireGroupChat(chatId);
+    const title = String(req.body?.title ?? '').trim().slice(0, 100);
+    if (!title) {
+        throw new ApiError(400, 'title is not valid');
+    }
+    db.prepare('UPDATE chats SET title = ? WHERE id = ?').run(title, chatId);
+    notifyChat(chatId, { type: 'chat', title });
+    const chat = db.prepare('SELECT id, title, avatar, created_by FROM chats WHERE id = ?')
+        .get(chatId);
+    res.json(chat);
 });
 
 api.get('/chats/:id/users', (req, res) => {

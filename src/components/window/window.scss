@@ -162,3 +162,36 @@ $peck-frames: 39;
         background-position: 100% 0;
     }
 }
+
+// A window stretched over the whole tab by the square of its title bar.
+#app:has(.window_maximized) {
+    padding: 0;
+}
+
+#app > section:has(.window_maximized) {
+    width: 100%;
+    height: 100%;
+    transform: none !important;
+}
+
+.window_maximized {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+
+    > .window__frame {
+        border: 0;
+        box-shadow: none;
+        filter: none;
+        animation: none;
+    }
+
+    > .window__body {
+        flex: 1 1 auto;
+        overflow: auto;
+    }
+
+    .window__titlebar {
+        cursor: inherit;
+    }
+}

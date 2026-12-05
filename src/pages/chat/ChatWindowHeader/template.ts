@@ -30,6 +30,10 @@ const tmp = `
         <div class="chat-window-header__settings-wrapper">
             {{{ addUsersButton }}}
             {{{ deleteUsersButton }}}
+            {{{ renameChatButton }}}
+            {{#if isCreator}}
+                {{{ deleteChatButton }}}
+            {{/if}}
         </div>
         {{/unless}}
     </div>

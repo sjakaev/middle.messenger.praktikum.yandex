@@ -13,7 +13,7 @@ const getMovable = (windowElement: HTMLElement) => (
     windowElement.closest('#app > section') as HTMLElement | null
 ) ?? windowElement;
 
-const isFixedInPlace = (windowElement: HTMLElement) => windowElement.matches('.chat_maximized')
+const isFixedInPlace = (windowElement: HTMLElement) => windowElement.matches('.chat_maximized, .window_maximized')
     || window.innerWidth <= PHONE_WIDTH
     || window.matchMedia('(display-mode: standalone)').matches;
 

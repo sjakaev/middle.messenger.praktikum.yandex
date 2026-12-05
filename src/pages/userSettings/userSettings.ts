@@ -14,6 +14,7 @@ import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import { getResourceUrl } from '../../api/config.ts';
 import { disableNotifications } from '../../utils/push.ts';
 import { isSoundOn, setSoundOn } from '../../utils/sound.ts';
+import { isCloseClick, isMaximizeClick } from '../../components/window/titlebar.ts';
 
 const userAvatar = new Avatar({
     src: defaultAvatarIcon,
@@ -52,6 +53,7 @@ async function getUserData() {
 
 interface IUserSettingsPageProps {
     isSoundOn: boolean;
+    isMaximized: boolean;
     // eslint-disable-next-line no-unused-vars
     events?: { [key: string]: (event: Event) => void };
     avatar: string;
@@ -254,7 +256,17 @@ export default class UserSettingsPage extends Block<IUserSettingsPageProps> {
             buttonLogOut,
             buttonBackToMessenger,
             isSoundOn: isSoundOn(),
+            isMaximized: false,
             events: {
+                // The square stretches the window over the tab, the cross
+                // works like "back to chats".
+                click: (event: Event) => {
+                    if (isCloseClick(event)) {
+                        Router.go('/messenger');
+                    } else if (isMaximizeClick(event)) {
+                        this.setProps({ isMaximized: !this._props.isMaximized } as IUserSettingsPageProps);
+                    }
+                },
                 change: (event: Event) => {
                     const target = event.target as HTMLInputElement;
                     if (target.classList.contains('profile__sound-toggle')) {

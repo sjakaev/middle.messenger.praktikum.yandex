@@ -1,9 +1,9 @@
 import { windowFrame, windowTitlebar } from '../../components/window/titlebar.ts';
 
 const tmp = `
-    <main class="profile window">
+    <main class="profile window{{#if isMaximized}} window_maximized{{/if}}">
         ${windowFrame}
-        ${windowTitlebar('profile.txt')}
+        ${windowTitlebar('profile.txt', { maximizable: true, closable: true })}
         <div class="window__body">
             {{{ buttonBackToMessenger }}}
             <div class="profile__fields-wrapper">
