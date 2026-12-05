@@ -1,5 +1,8 @@
 .chat-window-header {
     position: relative;
+    // The boil filter makes the header a layer of its own, so its drop-down
+    // menu can only be above the messages if the whole header is.
+    z-index: 10;
     min-height: 58px;
     padding: 8px 16px 8px 20px;
     display: flex;
