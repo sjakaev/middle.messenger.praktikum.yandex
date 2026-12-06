@@ -1,5 +1,7 @@
 import Route from './Route.ts';
 
+const NOT_FOUND_PATH = '/error404';
+
 interface IRouter {
     __instance?: IRouter | null;
     routes?: Array<any>;
@@ -48,7 +50,9 @@ class Router implements IRouter {
     }
 
     _onRoute(pathname: string) {
-        const route = this.getRoute(pathname);
+        // An unknown address (a typo, an old link) shows the "not found" page
+        // instead of an empty screen; the address itself stays as typed.
+        const route = this.getRoute(pathname) ?? this.getRoute(NOT_FOUND_PATH);
 
         if (!route) {
             return;
