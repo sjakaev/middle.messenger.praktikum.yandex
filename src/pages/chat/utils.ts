@@ -43,7 +43,7 @@ let activeChatKey: CryptoKey | null = null;
 // --- end-to-end encryption (utils/e2e.ts) ---
 
 const MAX_MESSAGE_LENGTH = 4000;
-const LOCKED_TEXT = '🔒 could not decrypt';
+const LOCKED_TEXT = '[could not decrypt]';
 let myKeysPromise: Promise<StoredKeys | null> = Promise.resolve(null);
 
 // The private key lives in this browser from the sign-in on. A session
@@ -672,10 +672,10 @@ const openChat = async (
         const key = chat.isDirect ? await getChatKey(chat.id, partnerKey) : null;
         let subtitle = '';
         if (chat.isSaved) {
-            subtitle = 'notes to self · 🔒 end-to-end encrypted';
+            subtitle = 'notes to self · end-to-end encrypted';
         } else if (chat.isDirect) {
             subtitle = key
-                ? '🔒 end-to-end encrypted'
+                ? 'end-to-end encrypted'
                 : `not encrypted: ${partner?.display_name || partner?.login} has no key yet`;
         }
 
