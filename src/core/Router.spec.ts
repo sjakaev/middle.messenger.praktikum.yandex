@@ -40,6 +40,27 @@ describe('Router', () => {
         expect(window.location.pathname).to.equal('/messenger');
     });
 
+    it('an unknown address should show the "not found" page', () => {
+        class NotFoundPage extends Block<any> {
+            constructor() {
+                super('div', { attr: { class: 'not-found' } });
+            }
+            render() {
+                return this.compile('<p>404</p>', this._props);
+            }
+        }
+        const app = document.createElement('div');
+        app.id = 'app';
+        document.body.append(app);
+        router.use('/error404', NotFoundPage);
+
+        router.go('/no-such-page');
+
+        expect(window.location.pathname).to.equal('/no-such-page');
+        expect(app.querySelector('.not-found')).to.not.equal(null);
+        app.remove();
+    });
+
     it('method "back" should call window.history.back', () => {
         router.back();
         expect(historyBackStub.calledOnce).to.be.true;
