@@ -4,14 +4,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import multer from 'multer';
-import db, { UPLOADS_DIR } from './db.js';
+import db, { UPLOADS_DIR, CHAT_FILES_DIR } from './db.js';
 import {
     hashPassword, verifyPassword, getSessionUserId, startSession, endSession, endOtherSessions,
     requireAuth,
 } from './auth.js';
 import { sameOriginOnly, rateLimit, handleAsync } from './security.js';
-import { issueSocketToken, closeChatSockets, notifyChat } from './ws.js';
-import { befriendStubs, ensureDirectChat, isDirectChat } from './friends.js';
+import {
+    issueSocketToken, closeChatSockets, notifyChat, deliver,
+} from './ws.js';
+import {
+    addMessage, befriendStubs, ensureDirectChat, isDirectChat,
+} from './friends.js';
 import { PUBLIC_KEY, saveSubscription, removeSubscription } from './push.js';
 
 const USER_FIELDS = `id, first_name, second_name, display_name, login, email, phone, avatar,
@@ -152,6 +156,35 @@ const signinLimits = [
     rateLimit({ windowMs: FIFTEEN_MINUTES, max: 50, key: (req) => req.ip }),
 ];
 const signupLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, key: (req) => req.ip });
+
+// --- pictures in chats ---
+
+const CHAT_FILE_NAME = /^[a-f0-9]{32}\.(png|jpg|gif|webp)$/;
+const MAX_CAPTION_LENGTH = 4000;
+
+const chatFileUpload = multer({
+    storage: multer.diskStorage({
+        destination: (req, _file, callback) => {
+            const dir = path.join(CHAT_FILES_DIR, String(Number(req.params.id)));
+            fs.mkdir(dir, { recursive: true }, (error) => callback(error, dir));
+        },
+        filename: (_req, file, callback) => {
+            const name = crypto.randomBytes(16).toString('hex');
+            callback(null, `${name}${IMAGE_EXTENSIONS[file.mimetype]}`);
+        },
+    }),
+    limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+    fileFilter: (_req, file, callback) => {
+        if (IMAGE_EXTENSIONS[file.mimetype]) {
+            callback(null, true);
+        } else {
+            callback(new ApiError(400, 'Only png, jpeg, gif and webp images can be sent'));
+        }
+    },
+}).single('file');
+
+// Lists show "[photo]" for a picture sent without words.
+const describeLastMessage = (content, file) => content || (file ? '[photo]' : '');
 
 function requireFile(req) {
     if (!req.file) {
@@ -306,7 +339,7 @@ api.get('/chats', (req, res) => {
             (SELECT COUNT(*) FROM messages m
              WHERE m.chat_id = c.id AND m.id > cu.last_read_id AND m.user_id != cu.user_id
             ) AS unread_count,
-            lm.content AS lm_content, lm.time AS lm_time,
+            lm.content AS lm_content, lm.file AS lm_file, lm.time AS lm_time,
             u.display_name, u.avatar AS user_avatar, u.login
         FROM chat_users cu
         JOIN chats c ON c.id = cu.chat_id
@@ -330,7 +363,7 @@ api.get('/chats', (req, res) => {
                 avatar: row.user_avatar,
             },
             time: row.lm_time,
-            content: row.lm_content,
+            content: describeLastMessage(row.lm_content, row.lm_file),
         } : null,
     })));
 });
@@ -358,6 +391,7 @@ api.delete('/chats', (req, res) => {
     const chat = db.prepare('SELECT id, title, avatar, created_by FROM chats WHERE id = ?')
         .get(chatId);
     db.prepare('DELETE FROM chats WHERE id = ?').run(chatId);
+    fs.rm(path.join(CHAT_FILES_DIR, String(chatId)), { recursive: true, force: true }, () => {});
     closeChatSockets(chatId, undefined, 'Chat deleted');
     res.json({ userId: req.userId, result: chat });
 });
@@ -433,7 +467,7 @@ api.get('/friends', (req, res) => {
             (SELECT COUNT(*) FROM messages m
              WHERE m.chat_id = c.id AND m.id > me.last_read_id AND m.user_id != me.user_id
             ) AS unread_count,
-            lm.content AS lm_content, lm.time AS lm_time
+            lm.content AS lm_content, lm.file AS lm_file, lm.time AS lm_time
         FROM chat_users me
         JOIN chats c ON c.id = me.chat_id AND c.is_direct = 1
         JOIN chat_users other ON other.chat_id = c.id AND other.user_id != me.user_id
@@ -453,7 +487,10 @@ api.get('/friends', (req, res) => {
             avatar: row.avatar,
         },
         unread_count: row.unread_count,
-        last_message: row.lm_time ? { content: row.lm_content, time: row.lm_time } : null,
+        last_message: row.lm_time ? {
+            content: describeLastMessage(row.lm_content, row.lm_file),
+            time: row.lm_time,
+        } : null,
     })));
 });
 
@@ -501,6 +538,40 @@ api.put('/chats/avatar', upload, (req, res) => {
     const chat = db.prepare('SELECT id, title, avatar, created_by FROM chats WHERE id = ?')
         .get(chatId);
     res.json(chat);
+});
+
+// Sends a picture with an optional caption; the message goes out like any other.
+const chatFileLimit = rateLimit({
+    windowMs: 10 * 60 * 1000, max: 30, key: (req) => `file|${req.userId}`,
+});
+
+api.post('/chats/:id/files', chatFileLimit, (req, _res, next) => {
+    // Membership first: a stranger's upload never reaches the disk.
+    requireMembership(Number(req.params.id), req.userId);
+    next();
+}, chatFileUpload, (req, res) => {
+    if (!req.file) {
+        throw new ApiError(400, 'file is required');
+    }
+    const caption = String(req.body?.content ?? '').trim().slice(0, MAX_CAPTION_LENGTH);
+    const message = addMessage(Number(req.params.id), req.userId, caption, req.file.filename);
+    deliver(message);
+    res.json(message);
+});
+
+// Pictures of a chat are only for its members.
+api.get('/chats/:id/files/:name', (req, res) => {
+    const chatId = Number(req.params.id);
+    requireMembership(chatId, req.userId);
+    if (!CHAT_FILE_NAME.test(req.params.name)) {
+        throw new ApiError(404, 'Not found');
+    }
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    res.sendFile(path.join(CHAT_FILES_DIR, String(chatId), req.params.name), (error) => {
+        if (error && !res.headersSent) {
+            res.status(404).json({ reason: 'Not found' });
+        }
+    });
 });
 
 api.post('/chats/token/:id', (req, res) => {

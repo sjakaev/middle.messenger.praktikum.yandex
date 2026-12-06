@@ -37,7 +37,10 @@ export function removeSubscription(endpoint) {
     db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(endpoint);
 }
 
-const describe = (text) => text.replace(/:smile-\d{1,2}:/g, '[smiley]').slice(0, MAX_BODY_LENGTH);
+const describe = (message) => {
+    const text = message.content.replace(/:smile-\d{1,2}:/g, '[smiley]');
+    return (message.file ? `[photo] ${text}`.trim() : text).slice(0, MAX_BODY_LENGTH);
+};
 
 // Notifies the members of the chat who do not have it open right now.
 export function notifyAboutMessage(message, connectedUserIds) {
@@ -45,7 +48,7 @@ export function notifyAboutMessage(message, connectedUserIds) {
     const sender = message.user.display_name || message.user.login;
     const payload = JSON.stringify({
         title: chat.is_direct ? sender : `${chat.title}: ${sender}`,
-        body: describe(message.content),
+        body: describe(message),
         tag: `chat-${message.chat_id}`,
     });
 

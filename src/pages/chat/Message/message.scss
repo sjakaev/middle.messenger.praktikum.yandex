@@ -27,6 +27,22 @@
         max-width: min(500px, 78vw);
     }
 
+    // A sent picture: a thumbnail in the bubble, full size on a click.
+    &__image {
+        display: block;
+        padding: 0;
+        background: none;
+
+        img {
+            display: block;
+            max-width: min(280px, 70vw);
+            max-height: 320px;
+            min-height: 60px;
+            border: 2px solid var(--ink);
+            background: var(--slate);
+        }
+    }
+
     &__time {
         display: block;
         margin-top: 2px;

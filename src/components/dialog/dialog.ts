@@ -10,18 +10,20 @@ const escape = (text: string) => Handlebars.escapeExpression(text);
 type DialogOptions = {
     title: string;
     bodyHtml: string;
+    className?: string;
     // eslint-disable-next-line no-unused-vars
     onOpen?: (dialog: HTMLElement, close: () => void) => void;
     onClose?: () => void;
 };
 
 export function openDialog({
-    title, bodyHtml, onOpen, onClose,
+    title, bodyHtml, className = '', onOpen, onClose,
 }: DialogOptions) {
     const overlay = document.createElement('div');
     overlay.className = 'dialog';
     overlay.innerHTML = `
-        <section class="dialog__window window" role="dialog" aria-label="${escape(title)}">
+        <section class="dialog__window window ${escape(className)}" role="dialog"
+            aria-label="${escape(title)}">
             ${windowFrame}
             <header class="window__titlebar">
                 <span class="window__title">${escape(title)}</span>
@@ -61,6 +63,17 @@ export function openDialog({
     onOpen?.(overlay, close);
     return close;
 }
+
+// A picture of a chat at full size.
+export const showPhoto = (url: string) => openDialog({
+    title: 'photo.jpg',
+    className: 'dialog__window_photo',
+    bodyHtml: `
+        <a class="dialog__photo-link" href="${escape(url)}" target="_blank" rel="noopener">
+            <img class="dialog__photo" src="${escape(url)}" alt="photo" />
+        </a>
+    `,
+});
 
 // A message with an OK button.
 export const showMessage = (title: string, text: string) => new Promise<void>((resolve) => {

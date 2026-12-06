@@ -23,6 +23,7 @@ const tpl = `
     {{{ buttonChangeData }}}
     {{{ buttonChangePassword }}}
     {{{ buttonSaveUserSettings }}}
+    {{{ fileAttach }}}
     {{{ smileyPicker }}}
     {{{ buttonSendMessage }}}
     {{{ buttonRegister }}}
