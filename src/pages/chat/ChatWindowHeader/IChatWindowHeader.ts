@@ -7,6 +7,7 @@ export interface IChatWindowHeader {
     chatName: string;
     chatId: number;
     isDirect?: boolean;
+    isSaved?: boolean;
     isCreator?: boolean;
     renameChatButton: Button,
     deleteChatButton: Button,

@@ -69,7 +69,7 @@ export function findDirectChatId(userId, friendId) {
         SELECT c.id FROM chats c
         JOIN chat_users a ON a.chat_id = c.id AND a.user_id = ?
         JOIN chat_users b ON b.chat_id = c.id AND b.user_id = ?
-        WHERE c.is_direct = 1
+        WHERE c.is_direct = 1 AND c.is_saved = 0
     `).get(userId, friendId)?.id;
 }
 
@@ -86,6 +86,19 @@ export function ensureDirectChat(userId, friendId) {
     addMember.run(chatId, userId);
     addMember.run(chatId, friendId);
     return { chatId, created: true };
+}
+
+// Saved Messages: a chat with nobody but its owner. It counts as direct, so
+// like a chat with a friend it cannot be renamed, joined or left.
+export function ensureSavedChat(userId) {
+    if (db.prepare('SELECT 1 FROM chats WHERE is_saved = 1 AND created_by = ?').get(userId)) {
+        return;
+    }
+    const { lastInsertRowid } = db
+        .prepare("INSERT INTO chats (title, created_by, is_direct, is_saved) VALUES ('', ?, 1, 1)")
+        .run(userId);
+    db.prepare('INSERT INTO chat_users (chat_id, user_id) VALUES (?, ?)')
+        .run(Number(lastInsertRowid), userId);
 }
 
 export function isDirectChat(chatId) {
@@ -134,7 +147,10 @@ async function seedStubs() {
 
     db.prepare('SELECT id FROM users').all()
         .filter(({ id }) => !stubReplies.has(id))
-        .forEach(({ id }) => befriendStubs(id));
+        .forEach(({ id }) => {
+            befriendStubs(id);
+            ensureSavedChat(id);
+        });
 }
 
 await seedStubs();

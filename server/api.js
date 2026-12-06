@@ -14,7 +14,7 @@ import {
     issueSocketToken, closeChatSockets, notifyChat, deliver,
 } from './ws.js';
 import {
-    addMessage, befriendStubs, ensureDirectChat, isDirectChat,
+    addMessage, befriendStubs, ensureDirectChat, ensureSavedChat, isDirectChat,
 } from './friends.js';
 import { PUBLIC_KEY, saveSubscription, removeSubscription } from './push.js';
 import { saveAvatar, savePicture, UnreadableImageError } from './images.js';
@@ -92,7 +92,7 @@ function requireMembership(chatId, userId) {
 
 function requireGroupChat(chatId) {
     if (isDirectChat(chatId)) {
-        throw new ApiError(400, 'Not available for a chat with a friend');
+        throw new ApiError(400, 'Not available for this chat');
     }
 }
 
@@ -218,6 +218,7 @@ api.post('/auth/signup', signupLimit, handleAsync(async (req, res) => {
         );
         const id = Number(lastInsertRowid);
         befriendStubs(id);
+        ensureSavedChat(id);
         startSession(req, res, id);
         res.json({ id });
     } catch (error) {
@@ -445,7 +446,15 @@ api.delete('/chats/users', (req, res) => {
 
 // --- friends ---
 
+// Contacts, with the user's own Saved Messages chat pinned first.
 api.get('/friends', (req, res) => {
+    const saved = db.prepare(`
+        SELECT c.id AS chat_id, lm.content AS lm_content, lm.file AS lm_file, lm.time AS lm_time
+        FROM chats c
+        LEFT JOIN messages lm
+            ON lm.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id)
+        WHERE c.is_saved = 1 AND c.created_by = ?
+    `).get(req.userId);
     const rows = db.prepare(`
         SELECT c.id AS chat_id, u.id, u.login, u.display_name, u.avatar,
             (SELECT COUNT(*) FROM messages m
@@ -462,20 +471,27 @@ api.get('/friends', (req, res) => {
         ORDER BY COALESCE(lm.id, 0) DESC, c.id DESC
     `).all(req.userId);
 
-    res.json(rows.map((row) => ({
-        chat_id: row.chat_id,
-        user: {
-            id: row.id,
-            login: row.login,
-            display_name: row.display_name,
-            avatar: row.avatar,
-        },
-        unread_count: row.unread_count,
-        last_message: row.lm_time ? {
-            content: describeLastMessage(row.lm_content, row.lm_file),
-            time: row.lm_time,
-        } : null,
-    })));
+    const lastMessage = (row) => (row.lm_time ? {
+        content: describeLastMessage(row.lm_content, row.lm_file),
+        time: row.lm_time,
+    } : null);
+
+    res.json([
+        ...(saved ? [{
+            chat_id: saved.chat_id, saved: true, unread_count: 0, last_message: lastMessage(saved),
+        }] : []),
+        ...rows.map((row) => ({
+            chat_id: row.chat_id,
+            user: {
+                id: row.id,
+                login: row.login,
+                display_name: row.display_name,
+                avatar: row.avatar,
+            },
+            unread_count: row.unread_count,
+            last_message: lastMessage(row),
+        })),
+    ]);
 });
 
 api.post('/friends', (req, res) => {

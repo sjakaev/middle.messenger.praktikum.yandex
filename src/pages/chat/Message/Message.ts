@@ -6,7 +6,13 @@ import { formatMessageTime } from '../../../utils/formatTime.ts';
 import { getChatFileUrl } from '../../../api/config.ts';
 
 export default class Message extends Block {
-    constructor(messageInfo: IMessage, isResponse: boolean, author?: IMessageAuthor) {
+    // withStatus: the ticks of an own message; Saved Messages has nobody to read it.
+    constructor(
+        messageInfo: IMessage,
+        isResponse: boolean,
+        author?: IMessageAuthor,
+        withStatus = !isResponse,
+    ) {
         super('section', {
             messageInfo,
             contentHtml: renderSmileys(messageInfo.content),
@@ -16,6 +22,7 @@ export default class Message extends Block {
             timeText: formatMessageTime(messageInfo.time),
             isResponse,
             author,
+            withStatus,
             attr: {
                 class: `chat-message${isResponse ? ' chat-message_type_responce' : ''}`,
                 'data-message-id': String(messageInfo.id),

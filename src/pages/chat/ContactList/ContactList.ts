@@ -9,6 +9,7 @@ export interface IContact {
     lastMessageTime: string;
     unread_count: number;
     isActive: boolean;
+    isSaved?: boolean;
 }
 
 export interface IContactList {
