@@ -137,11 +137,20 @@ if (!hasMessageFile) {
     db.exec('ALTER TABLE messages ADD COLUMN file TEXT');
 }
 
+// Saved Messages: a chat of one, where a user keeps things for themselves.
+const hasSavedFlag = db.prepare('PRAGMA table_info(chats)').all()
+    .some((column) => column.name === 'is_saved');
+if (!hasSavedFlag) {
+    db.exec('ALTER TABLE chats ADD COLUMN is_saved INTEGER NOT NULL DEFAULT 0');
+}
+
 // Lookups by user: their chats, their sessions, their push subscriptions.
+// Everybody has one Saved Messages chat at most.
 db.exec(`
     CREATE INDEX IF NOT EXISTS chat_users_user_idx ON chat_users (user_id);
     CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id);
     CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS chats_saved_idx ON chats (created_by) WHERE is_saved = 1;
 `);
 
 export default db;

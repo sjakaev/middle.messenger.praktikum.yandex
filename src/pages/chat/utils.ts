@@ -13,6 +13,7 @@ import { askText, showError, showPhoto } from '../../components/dialog/dialog.ts
 import { MAX_SOURCE_BYTES, isSendableImage, prepareImage } from '../../utils/images.ts';
 import { formatListTime } from '../../utils/formatTime.ts';
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
+import savedMessagesIcon from '../../assets/saved-messages.svg';
 import { IChat, IUser } from './IChat.ts';
 import Message from './Message/Message.ts';
 import { getResourceUrl, getChatSocketUrl } from '../../api/config.ts';
@@ -27,6 +28,7 @@ const formatUnread = (count: number) => (count > 99 ? '99+' : String(count));
 const LISTS_REFRESH_INTERVAL_MS = 5000;
 let activeChatId: number | null = null;
 let activeChatIsDirect = false;
+let activeChatIsSaved = false;
 let listsRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
 // Unread counters seen at the last refresh. A counter that grows in a chat
@@ -56,8 +58,12 @@ export async function loadContacts(contactList: any) {
         contactList.setProps({
             items: response.response.map((friend: any) => ({
                 id: friend.chat_id,
-                title: friend.user.display_name || friend.user.login,
-                avatarUrl: getResourceUrl(friend.user.avatar),
+                // The user's own chat for notes, always first in the list.
+                isSaved: Boolean(friend.saved),
+                title: friend.saved
+                    ? 'Saved Messages'
+                    : friend.user.display_name || friend.user.login,
+                avatarUrl: friend.saved ? savedMessagesIcon : getResourceUrl(friend.user.avatar),
                 lastMessage: describeSmileys(friend.last_message?.content),
                 lastMessageTime: formatListTime(friend.last_message?.time),
                 unread_count: friend.unread_count,
@@ -302,7 +308,7 @@ const renderMessage = (message: any, userId: number, isOlder = false) => {
         avatarUrl: getResourceUrl(message.user?.avatar) || defaultAvatarIcon,
     } : undefined;
 
-    const view = new Message(message, isResponse, author);
+    const view = new Message(message, isResponse, author, !isResponse && !activeChatIsSaved);
     if (isOlder) {
         view.addOlderMessage();
         markReadMessages();
@@ -506,7 +512,12 @@ const getToken = async (chatId: number) => {
 
 const openChat = async (
     chat: {
-        id: number, title: string, isDirect: boolean, avatarUrl?: string, createdBy?: number,
+        id: number,
+        title: string,
+        isDirect: boolean,
+        isSaved?: boolean,
+        avatarUrl?: string,
+        createdBy?: number,
     },
     chatWindowHeader: any,
     chatPage: any,
@@ -521,6 +532,7 @@ const openChat = async (
             chatName: chat.title,
             chatId: chat.id,
             isDirect: chat.isDirect,
+            isSaved: Boolean(chat.isSaved),
             avatarUrl: chat.avatarUrl,
             users,
             usersFormattedString: formatUserList(users),
@@ -528,6 +540,7 @@ const openChat = async (
         activeChatPage = chatPage;
         activeChatId = chat.id;
         activeChatIsDirect = chat.isDirect;
+        activeChatIsSaved = Boolean(chat.isSaved);
         chatPage.setProps({ activeChat: chat });
 
         const token = await getToken(chat.id);
@@ -551,6 +564,7 @@ export const openTheСhat = async (event: Event, chatWindowHeader: any, chatPage
         id,
         title: item?.title ?? '',
         isDirect,
+        isSaved: item?.isSaved,
         avatarUrl: item?.avatarUrl,
         createdBy: item?.created_by,
     }, chatWindowHeader, chatPage);
