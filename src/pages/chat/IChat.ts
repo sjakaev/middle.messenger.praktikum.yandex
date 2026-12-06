@@ -42,7 +42,6 @@ export interface IChatPageProps {
     contactList: ContactList;
     chatList: ChatList;
     buttonCreateNewChat: Button;
-    buttonDeleteChat: Button;
     messageSendForm: MessageSendForm;
     chatWindowHeader: ChatWindowHeader;
     chatWindowBody: ChatWindowBody;

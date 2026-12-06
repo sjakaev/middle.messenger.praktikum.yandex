@@ -9,6 +9,7 @@ import friendsApi from '../../api/friendsApi.ts';
 import { describeSmileys } from '../../utils/smileys.ts';
 import { isInstalled } from '../../utils/install.ts';
 import { playIncomingSound } from '../../utils/sound.ts';
+import { askText, showError } from '../../components/dialog/dialog.ts';
 import { formatListTime } from '../../utils/formatTime.ts';
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import { IChat, IUser } from './IChat.ts';
@@ -21,12 +22,6 @@ export function formatUserList(userList: Array<IUser> | undefined) {
 
 const formatUnread = (count: number) => (count > 99 ? '99+' : String(count));
 
-const showError = (error: any) => {
-    // eslint-disable-next-line
-    console.log('error: ', error);
-    // eslint-disable-next-line
-    alert(error?.reason || 'Something went wrong');
-};
 
 const LISTS_REFRESH_INTERVAL_MS = 5000;
 let activeChatId: number | null = null;
@@ -194,34 +189,17 @@ export const closeChat = () => {
 export const createNewChat = async (event: Event, сhatList: any) => {
     event.preventDefault();
     event.stopPropagation();
-    // eslint-disable-next-line
-    const chatTitle = prompt('Enter the name of the new chat room');
-    if (!chatTitle) {
+    const title = await askText({
+        title: 'new-chat.txt',
+        label: 'Name of the new group chat',
+        placeholder: 'Pigeon fans',
+        okText: 'Create',
+    });
+    if (!title) {
         return;
     }
     try {
-        await chatApi.createChat({ title: chatTitle });
-        await componentInit(сhatList);
-    } catch (error) {
-        showError(error);
-    }
-};
-
-export const deleteChat = async (event: Event, сhatList: any) => {
-    event.preventDefault();
-    event.stopPropagation();
-    // eslint-disable-next-line
-    const chatId = prompt('Enter chat id');
-    if (!chatId) {
-        return;
-    }
-    try {
-        await chatApi.deleteChat({ chatId });
-        if (activeChatPage?._props.activeChat?.id === Number(chatId)) {
-            closeActiveSocket();
-            activeChatId = null;
-            activeChatPage.setProps({ activeChat: undefined });
-        }
+        await chatApi.createChat({ title });
         await componentInit(сhatList);
     } catch (error) {
         showError(error);

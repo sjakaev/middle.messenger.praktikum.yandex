@@ -1,0 +1,79 @@
+// The dark veil and the small window of utils/dialog.ts.
+.dialog {
+    position: fixed;
+    z-index: 200;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgb(17 17 17 / 35%);
+
+    &__window {
+        width: 440px;
+        max-width: 100%;
+    }
+
+    &__close {
+        background: none;
+        color: inherit;
+        font-size: 20px;
+        line-height: 1.4;
+
+        &:hover {
+            background: var(--coral);
+        }
+
+        &:focus-visible {
+            outline: 3px dashed var(--ink);
+            outline-offset: 2px;
+        }
+    }
+
+    &__text {
+        margin: 4px 0 8px;
+        font-size: 18px;
+        overflow-wrap: anywhere;
+    }
+
+    &__label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 18px;
+    }
+
+    &__actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 16px;
+        margin-top: 20px;
+    }
+
+    &__actions .btn {
+        width: auto;
+        min-width: 110px;
+        padding: 4px 18px;
+        font-size: 20px;
+    }
+
+    &__button {
+
+        // .btn comes later in the styles: two classes keep these colours.
+        &_secondary.btn {
+            background: var(--slate);
+
+            &:hover {
+                background: var(--orange);
+            }
+        }
+
+        &_danger.btn {
+            background: var(--color-text-danger);
+            color: var(--cream);
+
+            &:hover {
+                background: #861b18;
+            }
+        }
+    }
+}

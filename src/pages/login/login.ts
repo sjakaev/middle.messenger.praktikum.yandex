@@ -57,10 +57,11 @@ const submitLoginForm = async (event: Event) => {
             Router.go('/messenger');
             return;
         }
-        // eslint-disable-next-line
-        console.log('error: ', error);
-        // eslint-disable-next-line
-        alert(`Authorisation error: ${error.reason}`);
+        // Wrong password, too many attempts: said under the password field.
+        inputPassword.setProps({
+            error: error?.reason || 'Could not sign in',
+            value: password,
+        });
     }
 };
 

@@ -13,6 +13,9 @@ import {
     closeChat,
 } from '../utils.ts';
 import { getResourceUrl } from '../../../api/config.ts';
+import {
+    askText, confirmAction, showError,
+} from '../../../components/dialog/dialog.ts';
 import { IChatWindowHeader } from './IChatWindowHeader.ts';
 
 const handlerUserSettingsClick = (event: Event) => {
@@ -108,17 +111,20 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
         event.preventDefault();
         event.stopPropagation();
         this.closeMenu();
-        // eslint-disable-next-line
-        const title = prompt('New name of the chat', this._props.chatName)?.trim();
+        const title = await askText({
+            title: 'rename.txt',
+            label: 'New name of the chat',
+            value: this._props.chatName,
+            okText: 'Rename',
+        });
         if (!title || title === this._props.chatName) {
             return;
         }
         try {
             await chatApi.renameChat(Number(this._props.chatId), { title });
             // The header and the lists change on the "chat" event of the socket.
-        } catch (error: any) {
-            // eslint-disable-next-line
-            alert(error?.reason || 'Error renaming the chat');
+        } catch (error) {
+            showError(error, 'Error renaming the chat');
         }
     };
 
@@ -126,16 +132,20 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
         event.preventDefault();
         event.stopPropagation();
         this.closeMenu();
-        // eslint-disable-next-line
-        if (!confirm(`Delete "${this._props.chatName}" with all its messages for every member?`)) {
+        const isConfirmed = await confirmAction({
+            title: 'delete.txt',
+            text: `Delete "${this._props.chatName}" with all its messages for every member?`,
+            okText: 'Delete',
+            isDanger: true,
+        });
+        if (!isConfirmed) {
             return;
         }
         try {
             await chatApi.deleteChat({ chatId: this._props.chatId });
             closeChat();
-        } catch (error: any) {
-            // eslint-disable-next-line
-            alert(error?.reason || 'Error deleting the chat');
+        } catch (error) {
+            showError(error, 'Error deleting the chat');
         }
     };
 
@@ -156,17 +166,20 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
                 avatarUrl: getResourceUrl(response.response.avatar),
             });
             refreshActiveLists();
-        } catch (error: any) {
-            // eslint-disable-next-line
-            alert(error?.reason || 'Error changing chat avatar');
+        } catch (error) {
+            showError(error, 'Error changing the chat avatar');
         }
     };
 
     handlerAddUsersButtonClick = async (event: Event) => {
         event.preventDefault();
         event.stopPropagation();
-        // eslint-disable-next-line
-        const login = prompt('Enter the user login');
+        this.closeMenu();
+        const login = await askText({
+            title: 'add-user.txt',
+            label: 'Login of the person to add',
+            okText: 'Add',
+        });
         if (!login) {
             return;
         }
@@ -178,17 +191,20 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
             }
             await chatApi.addUsersToChat({ users: [user.id], chatId: this._props.chatId });
             await this.refreshUsers();
-        } catch (error: any) {
-            // eslint-disable-next-line
-            alert(error?.reason || error?.message || 'Error adding user to chat');
+        } catch (error) {
+            showError(error, 'Error adding the user to the chat');
         }
     };
 
     handlerDeleteUsersButtonClick = async (event: Event) => {
         event.preventDefault();
         event.stopPropagation();
-        // eslint-disable-next-line
-        const login = prompt('Enter the user login');
+        this.closeMenu();
+        const login = await askText({
+            title: 'remove-user.txt',
+            label: 'Login of the member to remove',
+            okText: 'Remove',
+        });
         if (!login) {
             return;
         }
@@ -199,9 +215,8 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
             }
             await chatApi.deleteUsersFromChat({ users: [user.id], chatId: this._props.chatId });
             await this.refreshUsers();
-        } catch (error: any) {
-            // eslint-disable-next-line
-            alert(error?.reason || error?.message || 'Error deleting user from chat');
+        } catch (error) {
+            showError(error, 'Error removing the user from the chat');
         }
     };
 

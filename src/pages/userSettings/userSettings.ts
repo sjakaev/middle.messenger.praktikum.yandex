@@ -15,6 +15,7 @@ import { getResourceUrl } from '../../api/config.ts';
 import { disableNotifications } from '../../utils/push.ts';
 import { isSoundOn, setSoundOn } from '../../utils/sound.ts';
 import { isCloseClick, isMaximizeClick } from '../../components/window/titlebar.ts';
+import { showError } from '../../components/dialog/dialog.ts';
 
 const userAvatar = new Avatar({
     src: defaultAvatarIcon,
@@ -122,8 +123,7 @@ const handleLogOutClick = (event: Event) => {
     disableNotifications()
         .then(() => authApi.logout())
         .then(() => Router.go('/'))
-        // eslint-disable-next-line
-        .catch((error) => alert(error));
+        .catch((error) => showError(error, 'Error signing out'));
 };
 
 const buttonSavePassword = new Button('button', {
