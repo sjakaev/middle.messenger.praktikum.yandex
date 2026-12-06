@@ -4,6 +4,7 @@ import Block from '../../core/Block.ts';
 import Router from '../../core/Router.ts';
 import registerTemplate from './template.ts';
 import authApi from '../../api/authApi.ts';
+import { showError } from '../../components/dialog/dialog.ts';
 import {
     Input,
     Link,
@@ -115,8 +116,7 @@ const submitRegisterForm = async (event: Event) => {
     } catch (error) {
         // eslint-disable-next-line
         console.log('error: ', error);
-        // eslint-disable-next-line
-        alert('Registration error');
+        showError(error, 'Registration error');
     }
 };
 

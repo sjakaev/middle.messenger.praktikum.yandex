@@ -3,7 +3,7 @@ import Router from '../../core/Router.ts';
 import template from './template.ts';
 import authApi from '../../api/authApi.ts';
 import { Button } from '../../components/index.ts';
-import { windowFrame } from '../../components/window/titlebar.ts';
+import { openDialog } from '../../components/dialog/dialog.ts';
 import { installApp, getInstallSteps, isInstalled } from '../../utils/install.ts';
 
 interface ILandingPageProps {
@@ -112,41 +112,7 @@ const LETTERS = [
     },
 ];
 
-// A small window over the page; closes by its cross, Esc or a click outside.
-const openPopup = (title: string, bodyHtml: string) => {
-    const popup = document.createElement('div');
-    popup.className = 'landing-letter';
-    popup.innerHTML = `
-        <section class="landing-letter__window window" role="dialog" aria-label="${title}">
-            ${windowFrame}
-            <header class="window__titlebar">
-                <span class="window__title">${title}</span>
-                <span class="window__controls">
-                    <button class="landing-letter__close" type="button" aria-label="Close">×</button>
-                </span>
-            </header>
-            <div class="window__body">${bodyHtml}</div>
-        </section>
-    `;
-
-    const close = () => {
-        popup.remove();
-        document.removeEventListener('keydown', closeOnEscape);
-    };
-    function closeOnEscape(event: KeyboardEvent) {
-        if (event.key === 'Escape') {
-            close();
-        }
-    }
-    popup.addEventListener('click', (event) => {
-        const target = event.target as HTMLElement;
-        if (target === popup || target.closest('.landing-letter__close')) {
-            close();
-        }
-    });
-    document.addEventListener('keydown', closeOnEscape);
-    document.body.append(popup);
-};
+const openPopup = (title: string, bodyHtml: string) => openDialog({ title, bodyHtml });
 
 const openLetter = () => {
     const letter = LETTERS[Math.floor(Math.random() * LETTERS.length)];

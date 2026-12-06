@@ -21,7 +21,6 @@ const tmp = `
                     <h2 class="chat__section-title">Group chats</h2>
                     {{{ chatList }}}
                     {{{ buttonCreateNewChat }}}
-                    {{{ buttonDeleteChat }}}
                 </div>
             </div>
             <div class="chat__window">

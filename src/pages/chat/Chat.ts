@@ -24,7 +24,7 @@ import ChatWindowBody from './ChatWindowBody/ChatWindowBody.ts';
 import ChatWindowHeader from './ChatWindowHeader/ChatWindowHeader.ts';
 import { IChatListItem, IChatPageProps } from '../index.ts';
 import {
-    createNewChat, deleteChat, openSettingsPage, openTheСhat, startListsRefresh, addFriend,
+    createNewChat, openSettingsPage, openTheСhat, startListsRefresh, addFriend,
     closeChat,
 } from './utils.ts';
 
@@ -74,23 +74,12 @@ export default class ChatPage extends Block<IChatPageProps> {
             },
         });
 
-        const buttonDeleteChat = new Button('button', {
-            text: 'Delete chat',
-            attr: {
-                class: 'btn chat__delete-chat-button',
-            },
-            events: {
-                click: (event: Event) => deleteChat(event, chatList),
-            },
-        });
-
         super('section', {
             userSettingsButton,
             addFriend: addFriendForm,
             contactList,
             chatList,
             buttonCreateNewChat,
-            buttonDeleteChat,
             chatWindowHeader,
             chatWindowBody,
             messageSendForm,
