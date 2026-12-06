@@ -5,8 +5,11 @@ import { DatabaseSync } from 'node:sqlite';
 
 export const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), 'data');
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+// Pictures sent in chats, one folder per chat: deleting a chat deletes its folder.
+export const CHAT_FILES_DIR = path.join(DATA_DIR, 'chat-files');
 
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(CHAT_FILES_DIR, { recursive: true });
 
 const db = new DatabaseSync(path.join(DATA_DIR, 'messenger.db'));
 
@@ -125,6 +128,13 @@ if (db.prepare('PRAGMA user_version').get().user_version < 1) {
         rehash.run(crypto.createHash('sha256').update(token).digest('hex'), token);
     });
     db.exec('PRAGMA user_version = 1; COMMIT');
+}
+
+// A message may carry a picture: the name of its file in the chat's folder.
+const hasMessageFile = db.prepare('PRAGMA table_info(messages)').all()
+    .some((column) => column.name === 'file');
+if (!hasMessageFile) {
+    db.exec('ALTER TABLE messages ADD COLUMN file TEXT');
 }
 
 // Lookups by user: their chats, their sessions, their push subscriptions.

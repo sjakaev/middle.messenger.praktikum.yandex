@@ -6,7 +6,9 @@ import {
     Button,
     Form,
 } from '../../../components/index.ts';
-import { sendMessage, notifyTyping } from '../utils.ts';
+import { sendMessage, notifyTyping, sendImage } from '../utils.ts';
+import FileAttach from '../FileAttach/FileAttach.ts';
+import '../FileAttach/fileAttach.scss';
 import SmileyPicker from '../SmileyPicker/SmileyPicker.ts';
 import '../SmileyPicker/smileyPicker.scss';
 
@@ -25,6 +27,20 @@ const setAttributeValue = (event: Event) => {
     }
 };
 
+// Several pictures go one after another, in the order they were given.
+const sendImages = (files: File[]) => files
+    .reduce((queue, file) => queue.then(() => sendImage(file)), Promise.resolve(true));
+
+// A picture pasted into the message field (a screenshot, a copied image).
+function sendPastedImages(event: ClipboardEvent) {
+    const files = [...(event.clipboardData?.files ?? [])]
+        .filter((file) => file.type.startsWith('image/'));
+    if (files.length) {
+        event.preventDefault();
+        sendImages(files);
+    }
+}
+
 const inputSendMessage: any = new Input('div', {
     value: '',
     name: 'message',
@@ -37,6 +53,7 @@ const inputSendMessage: any = new Input('div', {
     },
     events: {
         input: setAttributeValue,
+        paste: (event: Event) => sendPastedImages(event as ClipboardEvent),
     },
 });
 
@@ -49,6 +66,8 @@ export const submitMessage = (event: Event) => {
         messageInputItem.setAttribute('value', '');
     }
 };
+
+const fileAttach = new FileAttach(sendImages);
 
 // A smiley is sent right away, like a sticker.
 const smileyPicker = new SmileyPicker((code) => sendMessage(code));
@@ -65,6 +84,7 @@ const buttonSendMessage: any = new Button('button', {
 
 const messageSendForm = new Form('form', {
     inputSendMessage,
+    fileAttach,
     smileyPicker,
     buttonSendMessage,
     events: {

@@ -1,0 +1,55 @@
+.file-attach-wrapper {
+    flex: 0 0 auto;
+}
+
+.file-attach {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    background: var(--slate);
+    border: var(--line) solid var(--ink);
+    box-shadow: -3px 3px 0 var(--ink);
+
+    @include boil(strong);
+
+    &:hover {
+        background: var(--orange);
+    }
+
+    &:active {
+        transform: translate(-2px, 2px);
+        box-shadow: -1px 1px 0 var(--ink);
+    }
+
+    &:focus-within {
+        outline: 3px dashed var(--ink);
+        outline-offset: 3px;
+    }
+
+    &__input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+    }
+
+    &__icon {
+        width: 24px;
+        height: 24px;
+        fill: none;
+        stroke: var(--ink);
+        stroke-width: 2.2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+}
+
+// While a picture is on its way the clip waits.
+.message-send-form_sending .file-attach {
+    opacity: 0.5;
+    pointer-events: none;
+    animation: none;
+    filter: none;
+}

@@ -9,7 +9,8 @@ import friendsApi from '../../api/friendsApi.ts';
 import { describeSmileys } from '../../utils/smileys.ts';
 import { isInstalled } from '../../utils/install.ts';
 import { playIncomingSound } from '../../utils/sound.ts';
-import { askText, showError } from '../../components/dialog/dialog.ts';
+import { askText, showError, showPhoto } from '../../components/dialog/dialog.ts';
+import { MAX_SOURCE_BYTES, isSendableImage, prepareImage } from '../../utils/images.ts';
 import { formatListTime } from '../../utils/formatTime.ts';
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import { IChat, IUser } from './IChat.ts';
@@ -206,6 +207,36 @@ export const createNewChat = async (event: Event, сhatList: any) => {
     }
 };
 
+// A picture for the open chat: from the paper clip, a paste or a drop. It
+// comes back over the socket like any other message.
+export const sendImage = async (file: File, caption = '') => {
+    if (!activeChatId) {
+        return false;
+    }
+    if (!isSendableImage(file)) {
+        showError(null, 'Only png, jpeg, gif and webp images can be sent');
+        return false;
+    }
+    if (file.size > MAX_SOURCE_BYTES) {
+        showError(null, 'The picture is too big');
+        return false;
+    }
+    const form = document.querySelector('.message-send-form');
+    form?.classList.add('message-send-form_sending');
+    try {
+        const data = new FormData();
+        data.append('file', await prepareImage(file), file.name);
+        data.append('content', caption);
+        await chatApi.sendFile(activeChatId, data);
+        return true;
+    } catch (error) {
+        showError(error, 'The picture could not be sent');
+        return false;
+    } finally {
+        form?.classList.remove('message-send-form_sending');
+    }
+};
+
 export const sendMessage = (content: string) => {
     if (!content.trim() || activeSocket?.readyState !== WebSocket.OPEN) {
         return false;
@@ -347,8 +378,35 @@ const showConversationEnd = () => {
 
 // The body element lives as long as the page: the same handlers are added
 // once (addEventListener ignores a repeated function).
+const openPhoto = (event: Event) => {
+    const image = (event.target as HTMLElement).closest('.chat-message__image') as HTMLElement;
+    if (image) {
+        showPhoto(image.dataset.full!);
+    }
+};
+
+// Pictures dropped on the conversation are sent to it.
+const allowDrop = (event: DragEvent) => {
+    if (event.dataTransfer?.types.includes('Files')) {
+        event.preventDefault();
+    }
+};
+
+const sendDroppedImages = (event: DragEvent) => {
+    const files = [...(event.dataTransfer?.files ?? [])].filter((file) => file.type.startsWith('image/'));
+    if (!files.length) {
+        return;
+    }
+    event.preventDefault();
+    files.reduce((queue, file) => queue.then(() => sendImage(file)), Promise.resolve(true));
+};
+
 const watchHistoryScroll = () => {
-    getChatBody()?.addEventListener('scroll', handleChatScroll, { passive: true });
+    const body = getChatBody();
+    body?.addEventListener('scroll', handleChatScroll, { passive: true });
+    body?.addEventListener('click', openPhoto);
+    body?.addEventListener('dragover', allowDrop);
+    body?.addEventListener('drop', sendDroppedImages);
     getNewMessagesButton()?.addEventListener('click', showConversationEnd);
 };
 

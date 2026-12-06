@@ -99,7 +99,7 @@ function sendOlderMessages(socket, beforeId) {
     socket.send(JSON.stringify({ type: 'older', before: id, messages }));
 }
 
-function deliver(message) {
+export function deliver(message) {
     const clients = [...(chatSockets.get(message.chat_id) ?? [])];
     clients.forEach((client) => {
         client.send(JSON.stringify(message));

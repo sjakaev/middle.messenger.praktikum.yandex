@@ -35,6 +35,7 @@ export interface IFormProps {
     buttonCancel?: Button,
     buttonSendMessage?: Button,
     smileyPicker?: Block,
+    fileAttach?: Block,
     buttonRegister?: Button,
     buttonSignIn?: Button,
     attr?: { [key: string]: string };

@@ -6,7 +6,7 @@ export interface IMessageAuthor {
 export interface IMessage {
     chat_id?: number;
     content: string;
-    file?: null;
+    file?: string | null;
     id: number;
     is_read?: true;
     time: string;

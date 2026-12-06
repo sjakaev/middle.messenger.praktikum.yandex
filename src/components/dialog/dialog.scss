@@ -77,3 +77,20 @@
         }
     }
 }
+
+.dialog__window_photo {
+    width: auto;
+    max-width: min(92vw, 1100px);
+
+    .window__body {
+        padding: 12px;
+    }
+}
+
+.dialog__photo {
+    display: block;
+    max-width: 100%;
+    max-height: 78vh;
+    margin: 0 auto;
+    border: 2px solid var(--ink);
+}

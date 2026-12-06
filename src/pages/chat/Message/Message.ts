@@ -3,12 +3,16 @@ import Block from '../../../core/Block.ts';
 import { IMessage, IMessageAuthor } from './IMessage.ts';
 import { renderSmileys } from '../../../utils/smileys.ts';
 import { formatMessageTime } from '../../../utils/formatTime.ts';
+import { getChatFileUrl } from '../../../api/config.ts';
 
 export default class Message extends Block {
     constructor(messageInfo: IMessage, isResponse: boolean, author?: IMessageAuthor) {
         super('section', {
             messageInfo,
             contentHtml: renderSmileys(messageInfo.content),
+            imageUrl: messageInfo.file && messageInfo.chat_id
+                ? getChatFileUrl(messageInfo.chat_id, messageInfo.file)
+                : '',
             timeText: formatMessageTime(messageInfo.time),
             isResponse,
             author,
