@@ -17,6 +17,7 @@ import {
     addMessage, befriendStubs, ensureDirectChat, isDirectChat,
 } from './friends.js';
 import { PUBLIC_KEY, saveSubscription, removeSubscription } from './push.js';
+import { saveAvatar, savePicture, UnreadableImageError } from './images.js';
 
 const USER_FIELDS = `id, first_name, second_name, display_name, login, email, phone, avatar,
     gender`;
@@ -31,12 +32,8 @@ function pickDefaultAvatar(gender) {
     const pool = GENDERS.includes(gender) ? gender : 'neutral';
     return `/default/${pool}-${crypto.randomInt(DEFAULT_AVATAR_COUNTS[pool]) + 1}.jpg`;
 }
-const IMAGE_EXTENSIONS = {
-    'image/png': '.png',
-    'image/jpeg': '.jpg',
-    'image/gif': '.gif',
-    'image/webp': '.webp',
-};
+
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 const PATTERNS = {
     first_name: /^[A-ZА-ЯЁ][a-zа-яёA-ZА-ЯЁ-]*$/,
@@ -106,17 +103,12 @@ function toUserIds(users) {
     return users.map(Number);
 }
 
+// Uploads stay in memory until they are re-encoded (server/images.js) and saved.
 const upload = multer({
-    storage: multer.diskStorage({
-        destination: UPLOADS_DIR,
-        filename: (_req, file, callback) => {
-            const name = crypto.randomBytes(16).toString('hex');
-            callback(null, `${name}${IMAGE_EXTENSIONS[file.mimetype]}`);
-        },
-    }),
-    limits: { fileSize: 5 * 1024 * 1024 },
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024, files: 1 },
     fileFilter: (_req, file, callback) => {
-        if (IMAGE_EXTENSIONS[file.mimetype]) {
+        if (IMAGE_TYPES.includes(file.mimetype)) {
             callback(null, true);
         } else {
             callback(new ApiError(400, 'Only png, jpeg, gif and webp images are allowed'));
@@ -163,19 +155,10 @@ const CHAT_FILE_NAME = /^[a-f0-9]{32}\.(png|jpg|gif|webp)$/;
 const MAX_CAPTION_LENGTH = 4000;
 
 const chatFileUpload = multer({
-    storage: multer.diskStorage({
-        destination: (req, _file, callback) => {
-            const dir = path.join(CHAT_FILES_DIR, String(Number(req.params.id)));
-            fs.mkdir(dir, { recursive: true }, (error) => callback(error, dir));
-        },
-        filename: (_req, file, callback) => {
-            const name = crypto.randomBytes(16).toString('hex');
-            callback(null, `${name}${IMAGE_EXTENSIONS[file.mimetype]}`);
-        },
-    }),
+    storage: multer.memoryStorage(),
     limits: { fileSize: 10 * 1024 * 1024, files: 1 },
     fileFilter: (_req, file, callback) => {
-        if (IMAGE_EXTENSIONS[file.mimetype]) {
+        if (IMAGE_TYPES.includes(file.mimetype)) {
             callback(null, true);
         } else {
             callback(new ApiError(400, 'Only png, jpeg, gif and webp images can be sent'));
@@ -186,11 +169,11 @@ const chatFileUpload = multer({
 // Lists show "[photo]" for a picture sent without words.
 const describeLastMessage = (content, file) => content || (file ? '[photo]' : '');
 
-function requireFile(req) {
+async function saveUploadedAvatar(req) {
     if (!req.file) {
         throw new ApiError(400, 'avatar is required');
     }
-    return `/${req.file.filename}`;
+    return `/${await saveAvatar(req.file.buffer, UPLOADS_DIR)}`;
 }
 
 const api = express.Router();
@@ -296,12 +279,13 @@ api.put('/user/profile', (req, res) => {
     res.json(getUser(req.userId));
 });
 
-api.put('/user/profile/avatar', upload, (req, res) => {
+api.put('/user/profile/avatar', upload, handleAsync(async (req, res) => {
+    const avatar = await saveUploadedAvatar(req);
     const previous = db.prepare('SELECT avatar FROM users WHERE id = ?').get(req.userId)?.avatar;
-    db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(requireFile(req), req.userId);
+    db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(avatar, req.userId);
     removeUpload(previous);
     res.json(getUser(req.userId));
-});
+}));
 
 api.put('/user/password', handleAsync(async (req, res) => {
     const { oldPassword, newPassword } = req.body ?? {};
@@ -528,17 +512,18 @@ api.post('/push/unsubscribe', (req, res) => {
     res.json('OK');
 });
 
-api.put('/chats/avatar', upload, (req, res) => {
+api.put('/chats/avatar', upload, handleAsync(async (req, res) => {
     const chatId = Number(req.body?.chatId);
     requireMembership(chatId, req.userId);
     requireGroupChat(chatId);
+    const avatar = await saveUploadedAvatar(req);
     const previous = db.prepare('SELECT avatar FROM chats WHERE id = ?').get(chatId)?.avatar;
-    db.prepare('UPDATE chats SET avatar = ? WHERE id = ?').run(requireFile(req), chatId);
+    db.prepare('UPDATE chats SET avatar = ? WHERE id = ?').run(avatar, chatId);
     removeUpload(previous);
     const chat = db.prepare('SELECT id, title, avatar, created_by FROM chats WHERE id = ?')
         .get(chatId);
     res.json(chat);
-});
+}));
 
 // Sends a picture with an optional caption; the message goes out like any other.
 const chatFileLimit = rateLimit({
@@ -549,15 +534,18 @@ api.post('/chats/:id/files', chatFileLimit, (req, _res, next) => {
     // Membership first: a stranger's upload never reaches the disk.
     requireMembership(Number(req.params.id), req.userId);
     next();
-}, chatFileUpload, (req, res) => {
+}, chatFileUpload, handleAsync(async (req, res) => {
     if (!req.file) {
         throw new ApiError(400, 'file is required');
     }
+    const chatId = Number(req.params.id);
     const caption = String(req.body?.content ?? '').trim().slice(0, MAX_CAPTION_LENGTH);
-    const message = addMessage(Number(req.params.id), req.userId, caption, req.file.filename);
+    const dir = path.join(CHAT_FILES_DIR, String(chatId));
+    const file = await savePicture(req.file.buffer, req.file.mimetype, dir);
+    const message = addMessage(chatId, req.userId, caption, file);
     deliver(message);
     res.json(message);
-});
+}));
 
 // Pictures of a chat are only for its members.
 api.get('/chats/:id/files/:name', (req, res) => {
@@ -586,6 +574,10 @@ api.use((_req, res) => {
 
 // eslint-disable-next-line no-unused-vars, @typescript-eslint/no-unused-vars
 api.use((error, _req, res, _next) => {
+    if (error instanceof UnreadableImageError) {
+        res.status(400).json({ reason: error.message });
+        return;
+    }
     if (error instanceof ApiError || error instanceof multer.MulterError) {
         res.status(error.status ?? 400).json({ reason: error.message });
         return;

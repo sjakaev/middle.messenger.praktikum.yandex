@@ -17,6 +17,7 @@ import {
     askText, confirmAction, showError,
 } from '../../../components/dialog/dialog.ts';
 import { IChatWindowHeader } from './IChatWindowHeader.ts';
+import { prepareImage } from '../../../utils/images.ts';
 
 const handlerUserSettingsClick = (event: Event) => {
     event.preventDefault();
@@ -158,7 +159,7 @@ export default class chatWindowHeader extends Block<IChatWindowHeader> {
         try {
             const data = new FormData();
             data.append('chatId', String(this._props.chatId));
-            data.append('avatar', file);
+            data.append('avatar', await prepareImage(file), file.name);
 
             const response: any = await chatApi.uploadChatAvatar(data);
             this.setProps({

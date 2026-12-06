@@ -16,6 +16,7 @@ import { disableNotifications } from '../../utils/push.ts';
 import { isSoundOn, setSoundOn } from '../../utils/sound.ts';
 import { isCloseClick, isMaximizeClick } from '../../components/window/titlebar.ts';
 import { showError } from '../../components/dialog/dialog.ts';
+import { prepareImage } from '../../utils/images.ts';
 
 const userAvatar = new Avatar({
     src: defaultAvatarIcon,
@@ -73,8 +74,10 @@ interface IUserSettingsPageProps {
 async function handleChangeAvatar() {
     try {
         const input: any = document.querySelector('.avatar__input');
+        const file: File = input.files[0];
         const data = new FormData();
-        data.append('avatar', input.files[0]);
+        // The server makes it a small square anyway: a big photo need not travel whole.
+        data.append('avatar', await prepareImage(file), file.name);
 
         const result = await usersApi.changeAvatar(data) as any;
         const avatarImg = document.querySelector('.avatar__image') as HTMLImageElement;
@@ -83,8 +86,7 @@ async function handleChangeAvatar() {
             avatarImg.src = getResourceUrl(result.response.avatar);
         }
     } catch (error) {
-        // eslint-disable-next-line
-        console.log('error: ', error);
+        showError(error, 'Error changing the avatar');
     }
 }
 
