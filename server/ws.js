@@ -9,6 +9,10 @@ import { notifyAboutMessage } from './push.js';
 const TOKEN_TTL_MS = 60 * 1000;
 const OLD_MESSAGES_LIMIT = 20;
 const MAX_MESSAGE_LENGTH = 4000;
+// An encrypted message is base64 of the IV and the ciphertext: 4000 characters
+// of text take at most 16000 bytes, a third more in base64.
+export const ENCRYPTED_CONTENT = /^[A-Za-z0-9+/]+={0,2}$/;
+export const MAX_ENCRYPTED_LENGTH = 24000;
 const STUB_REPLY_DELAY_MS = 1500;
 const SOCKET_PATH = /^\/ws\/chats\/(\d+)\/(\d+)\/([a-f0-9]+)$/;
 // A socket may send this many events in a window; the rest is dropped.
@@ -109,12 +113,22 @@ export function deliver(message) {
     notifyAboutMessage(message, new Set(clients.map((client) => client.userId)));
 }
 
-function broadcastMessage(socket, content) {
-    const text = String(content ?? '').trim().slice(0, MAX_MESSAGE_LENGTH);
-    if (!text) {
+// What can be checked of a message the server cannot read: its form and size.
+function readContent(data) {
+    const raw = String(data.content ?? '');
+    if (data.encrypted !== true) {
+        return raw.trim().slice(0, MAX_MESSAGE_LENGTH);
+    }
+    return ENCRYPTED_CONTENT.test(raw) && raw.length <= MAX_ENCRYPTED_LENGTH ? raw : '';
+}
+
+function broadcastMessage(socket, data) {
+    const content = readContent(data);
+    if (!content) {
         return;
     }
-    deliver(addMessage(socket.chatId, socket.userId, text));
+    const encrypted = data.encrypted === true;
+    deliver(addMessage(socket.chatId, socket.userId, content, { encrypted }));
 
     const stubReply = getStubReply(socket.chatId, socket.userId);
     if (stubReply) {
@@ -165,7 +179,7 @@ function handleMessage(socket, raw) {
     }
 
     if (data.type === 'message') {
-        broadcastMessage(socket, data.content);
+        broadcastMessage(socket, data);
     } else if (data.type === 'get old') {
         sendOldMessages(socket, data.content);
     } else if (data.type === 'get older') {

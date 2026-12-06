@@ -41,6 +41,12 @@
             border: 2px solid var(--ink);
             background: var(--slate);
         }
+
+        // An encrypted picture while the browser opens it.
+        img:not([src]) {
+            width: 200px;
+            height: 150px;
+        }
     }
 
     &__time {

@@ -2,7 +2,7 @@
 import Block from '../../core/Block.ts';
 import Router from '../../core/Router.ts';
 import template from './template.ts';
-import authApi from '../../api/authApi.ts';
+import { signIn } from '../../utils/account.ts';
 import {
     Link,
     Button,
@@ -50,7 +50,7 @@ const submitLoginForm = async (event: Event) => {
     }
 
     try {
-        await authApi.signIn({ login, password });
+        await signIn(login, password);
         Router.go('/messenger');
     } catch (error: any) {
         if (error.reason === 'User already in system') {

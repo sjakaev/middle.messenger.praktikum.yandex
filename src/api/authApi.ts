@@ -9,6 +9,11 @@ class Api extends BaseAPI {
         return this._http.post('/signup', data);
     }
 
+    // The salt the browser makes the keys with (see utils/e2e.ts).
+    getSalt(data: object) {
+        return this._http.post('/salt', data);
+    }
+
     signIn(data: object) {
         return this._http.post('/signin', data);
     }

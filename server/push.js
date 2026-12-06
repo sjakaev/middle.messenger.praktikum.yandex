@@ -38,6 +38,10 @@ export function removeSubscription(endpoint) {
 }
 
 const describe = (message) => {
+    // The server cannot read an encrypted message, so neither can the notification.
+    if (message.encrypted) {
+        return message.file ? '[photo]' : 'New message';
+    }
     const text = message.content.replace(/:smile-\d{1,2}:/g, '[smiley]');
     return (message.file ? `[photo] ${text}`.trim() : text).slice(0, MAX_BODY_LENGTH);
 };

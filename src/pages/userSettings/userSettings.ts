@@ -17,6 +17,7 @@ import { isSoundOn, setSoundOn } from '../../utils/sound.ts';
 import { isCloseClick, isMaximizeClick } from '../../components/window/titlebar.ts';
 import { showError } from '../../components/dialog/dialog.ts';
 import { prepareImage } from '../../utils/images.ts';
+import { signOut } from '../../utils/account.ts';
 
 const userAvatar = new Avatar({
     src: defaultAvatarIcon,
@@ -123,7 +124,7 @@ const handleLogOutClick = (event: Event) => {
     event.stopPropagation();
 
     disableNotifications()
-        .then(() => authApi.logout())
+        .then(() => signOut())
         .then(() => Router.go('/'))
         .catch((error) => showError(error, 'Error signing out'));
 };

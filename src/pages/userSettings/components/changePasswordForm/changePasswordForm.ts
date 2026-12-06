@@ -4,7 +4,8 @@ import {
     Input, Form, Button,
 } from '../../../../components/index.ts';
 import changePasswordFormTemplate from './template.ts';
-import usersApi from '../../../../api/usersApi.ts';
+import { changePassword } from '../../../../utils/account.ts';
+import { showError } from '../../../../components/dialog/dialog.ts';
 import UserSettingsForm from '../userSettingsForm/userSettingsForm.ts';
 
 import {
@@ -146,15 +147,10 @@ export default class СhangePasswordForm extends Block<IChangePasswordForm> {
             const oldPassword = formData.get('oldPassword') as string;
             const newPassword = formData.get('newPassword') as string;
 
-            const data = {
-                oldPassword,
-                newPassword,
-            };
-
             event.preventDefault();
             event.stopPropagation();
 
-            await usersApi.changePassword(data);
+            await changePassword(oldPassword, newPassword);
 
             this._children.changePasswordForm.hide();
             this._children.changePasswordForm._children.buttonSavePassword?.hide();
@@ -164,8 +160,7 @@ export default class СhangePasswordForm extends Block<IChangePasswordForm> {
             this._children.buttonChangePassword.show();
             this._children.buttonLogOut.show();
         } catch (error) {
-            // eslint-disable-next-line
-            console.log('error: ', error);
+            showError(error, 'Error changing the password');
         }
     };
 

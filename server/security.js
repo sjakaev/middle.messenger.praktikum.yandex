@@ -12,7 +12,8 @@ const contentSecurityPolicy = (host) => [
     "default-src 'self'",
     "script-src 'self' 'unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    // blob: pictures of encrypted chats, opened in the browser.
+    "img-src 'self' data: blob:",
     "font-src 'self'",
     `connect-src 'self' wss://${host} ws://${host}`,
     "worker-src 'self'",

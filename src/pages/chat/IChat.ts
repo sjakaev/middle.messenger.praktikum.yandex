@@ -19,6 +19,7 @@ export interface IUser {
     login: string;
     phone: string;
     role?: string;
+    public_key?: string | null;
 }
 
 export interface IMessage {

@@ -33,8 +33,8 @@ class Api extends BaseAPI {
         return this._http.put('/avatar', data);
     }
 
-    sendFile(chatId: number, data: object) {
-        return this._http.post(`/${chatId}/files`, data);
+    sendFile(chatId: number, data: object, encrypted = false) {
+        return this._http.post(`/${chatId}/files${encrypted ? '?encrypted=1' : ''}`, data);
     }
 
     renameChat(chatId: number, data: object) {

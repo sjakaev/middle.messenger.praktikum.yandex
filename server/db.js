@@ -144,6 +144,23 @@ if (!hasSavedFlag) {
     db.exec('ALTER TABLE chats ADD COLUMN is_saved INTEGER NOT NULL DEFAULT 0');
 }
 
+// End-to-end encryption. The browser turns the password into two keys: one
+// signs in (the server keeps only its scrypt hash), the other wraps the user's
+// private key, which the server stores but cannot open. kdf_salt is the salt of
+// that step; auth_version 1 marks accounts that still sign in with the password
+// itself and move over on their next sign-in.
+const userColumns = db.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
+if (!userColumns.includes('kdf_salt')) {
+    db.exec(`
+        ALTER TABLE users ADD COLUMN kdf_salt TEXT;
+        ALTER TABLE users ADD COLUMN auth_version INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE users ADD COLUMN public_key TEXT;
+        ALTER TABLE users ADD COLUMN encrypted_private_key TEXT;
+        ALTER TABLE messages ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0;
+        UPDATE users SET kdf_salt = lower(hex(randomblob(16)));
+    `);
+}
+
 // Lookups by user: their chats, their sessions, their push subscriptions.
 // Everybody has one Saved Messages chat at most.
 db.exec(`

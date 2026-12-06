@@ -9,10 +9,10 @@ const tmp = `
         <div
             class="chat-message__element {{#if isResponse}}chat-message__element_type_responce{{/if}}"
         >
-            {{#if imageUrl}}
+            {{#if hasImage}}
                 <button class="chat-message__image" type="button" data-full="{{imageUrl}}"
                     aria-label="Open the photo">
-                    <img src="{{imageUrl}}" alt="photo" loading="lazy" />
+                    <img {{#if imageUrl}}src="{{imageUrl}}"{{/if}} alt="photo" loading="lazy" />
                 </button>
             {{/if}}
             {{{ contentHtml }}}

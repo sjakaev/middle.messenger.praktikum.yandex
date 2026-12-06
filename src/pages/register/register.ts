@@ -3,7 +3,7 @@ import Button from '../../components/button/Button.ts';
 import Block from '../../core/Block.ts';
 import Router from '../../core/Router.ts';
 import registerTemplate from './template.ts';
-import authApi from '../../api/authApi.ts';
+import { signUp } from '../../utils/account.ts';
 import { showError } from '../../components/dialog/dialog.ts';
 import {
     Input,
@@ -82,12 +82,10 @@ const submitRegisterForm = async (event: Event) => {
     const password = formData.get('password') as string;
     const phone = formData.get('phone') as string;
 
-    const data = {
+    const profile = {
         first_name: firstName,
         second_name: secondName,
-        login,
         email,
-        password,
         phone,
     };
 
@@ -111,7 +109,7 @@ const submitRegisterForm = async (event: Event) => {
     }
 
     try {
-        await authApi.signUp(data);
+        await signUp(login, password, profile);
         Router.go('/messenger');
     } catch (error) {
         // eslint-disable-next-line

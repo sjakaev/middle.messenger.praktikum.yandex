@@ -27,9 +27,11 @@ The application's design follows best UX/UI practices and is available for viewi
    - Add and remove users in a chat.
    - Delete chats with action confirmation.
 - **Messaging**:
-   - Send text messages.
+   - Send text messages, smileys and pictures (paper clip, paste, drag-and-drop).
    - Display message statuses.
    - Group messages by date.
+   - Saved Messages: a chat with yourself for notes.
+- **End-to-end encryption**: chats of two and Saved Messages are encrypted in the browser, the server stores only ciphertext.
 - **Form Validation**: Client-side and server-side validation with informative error messages.
 - **Responsive Design**: Support for various devices and screen sizes.
 
@@ -59,6 +61,11 @@ The project ships with its own backend (`server.js`, `server/`) that replaces th
  - **Design Patterns**: Using MVC and other patterns to simplify maintenance and scalability.
 
 ## 🔒 Security
+ - **End-to-end encryption** (Web Crypto, no dependencies, `src/utils/e2e.ts`):
+   - The password never leaves the browser: PBKDF2 (600k) and HKDF turn it into an auth key, sent instead of the password, and a wrap key.
+   - Every user has an ECDH P-256 key pair; the private key is stored on the server wrapped with the wrap key (AES-GCM), so any device that knows the password can open it and the server cannot.
+   - Chat keys come from ECDH between the two users (the own public key for Saved Messages); texts, captions and pictures are AES-GCM encrypted.
+   - Group chats and the demo contacts are not encrypted; accounts made before encryption move over on their next sign-in.
  - **OWASP Top 10**: Implemented measures to protect against the most common web vulnerabilities.
  - **HTTPS and SSL**: Ensuring secure data transmission.
 

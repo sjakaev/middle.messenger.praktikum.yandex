@@ -18,12 +18,12 @@ const tmp = `
             <p class="chat-window-header__title">
                 {{ chatName }}
             </p>
-            {{#if isSaved}}
-            <p class="chat-window-header__users">notes to self, only you can see them</p>
+            {{#if subtitle}}
+            <p class="chat-window-header__users">{{ subtitle }}</p>
             {{/if}}
             {{#unless isDirect}}
             <p class="chat-window-header__users">
-                users: {{ usersFormattedString }}
+                users: {{ usersFormattedString }} · not encrypted
             </p>
             {{/unless}}
         </div>
