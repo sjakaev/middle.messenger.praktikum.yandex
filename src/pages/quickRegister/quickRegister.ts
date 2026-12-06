@@ -2,7 +2,7 @@
 import Block from '../../core/Block.ts';
 import Router from '../../core/Router.ts';
 import registerTemplate from '../register/template.ts';
-import authApi from '../../api/authApi.ts';
+import { signUp } from '../../utils/account.ts';
 import {
     Button,
     Input,
@@ -59,9 +59,7 @@ const submitRegisterForm = async (event: Event) => {
 
     const login = getInputValue(inputLogin);
     try {
-        await authApi.signUp({
-            login,
-            password: getInputValue(inputPassword),
+        await signUp(login, getInputValue(inputPassword), {
             gender: selectGender.getValue(),
         });
         Router.go('/messenger');

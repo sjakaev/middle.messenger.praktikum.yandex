@@ -7,7 +7,8 @@ export interface IChatWindowHeader {
     chatName: string;
     chatId: number;
     isDirect?: boolean;
-    isSaved?: boolean;
+    // Who can read the chat: encrypted or not, and why.
+    subtitle?: string;
     isCreator?: boolean;
     renameChatButton: Button,
     deleteChatButton: Button,

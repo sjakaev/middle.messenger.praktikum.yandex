@@ -10,13 +10,20 @@ import { describeSmileys } from '../../utils/smileys.ts';
 import { isInstalled } from '../../utils/install.ts';
 import { playIncomingSound } from '../../utils/sound.ts';
 import { askText, showError, showPhoto } from '../../components/dialog/dialog.ts';
-import { MAX_SOURCE_BYTES, isSendableImage, prepareImage } from '../../utils/images.ts';
+import {
+    MAX_SOURCE_BYTES, detectImageType, isSendableImage, prepareImage,
+} from '../../utils/images.ts';
+import {
+    decryptBytes, decryptText, deriveChatKey, encryptBytes, encryptText,
+} from '../../utils/e2e.ts';
+import { StoredKeys, loadKeys } from '../../utils/keyStore.ts';
+import { signOut } from '../../utils/account.ts';
 import { formatListTime } from '../../utils/formatTime.ts';
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import savedMessagesIcon from '../../assets/saved-messages.svg';
 import { IChat, IUser } from './IChat.ts';
 import Message from './Message/Message.ts';
-import { getResourceUrl, getChatSocketUrl } from '../../api/config.ts';
+import { getResourceUrl, getChatSocketUrl, getChatFileUrl } from '../../api/config.ts';
 
 export function formatUserList(userList: Array<IUser> | undefined) {
     return userList?.map((user: IUser) => `${user.login} (id: ${user.id})`).join(', ');
@@ -29,6 +36,86 @@ const LISTS_REFRESH_INTERVAL_MS = 5000;
 let activeChatId: number | null = null;
 let activeChatIsDirect = false;
 let activeChatIsSaved = false;
+// The key of the open chat; null where it is not encrypted (groups, people
+// without a key yet, the demo contacts).
+let activeChatKey: CryptoKey | null = null;
+
+// --- end-to-end encryption (utils/e2e.ts) ---
+
+const MAX_MESSAGE_LENGTH = 4000;
+const LOCKED_TEXT = '🔒 could not decrypt';
+let myKeysPromise: Promise<StoredKeys | null> = Promise.resolve(null);
+
+// The private key lives in this browser from the sign-in on. A session
+// without it (another browser's data cleared, a session from before
+// encryption) signs in again, which brings the key back.
+const loadMyKeys = async () => {
+    try {
+        const me: any = await authApi.getUser();
+        const keys = await loadKeys(me.response.id);
+        if (!keys) {
+            await signOut();
+            Router.go('/sign-in');
+        }
+        return keys;
+    } catch {
+        return null;
+    }
+};
+
+const chatKeys = new Map<string, Promise<CryptoKey>>();
+
+// The key of a chat with the owner of this public key (one's own: Saved Messages).
+const getChatKey = async (chatId: number, publicKey?: string | null) => {
+    const keys = await myKeysPromise;
+    if (!keys || !publicKey) {
+        return null;
+    }
+    const name = `${chatId}:${publicKey}`;
+    if (!chatKeys.has(name)) {
+        chatKeys.set(name, deriveChatKey(keys.privateKey, publicKey, chatId));
+    }
+    return chatKeys.get(name)!.catch(() => null);
+};
+
+const openText = async (key: CryptoKey | null, text: string) => (
+    key ? decryptText(key, text).catch(() => LOCKED_TEXT) : LOCKED_TEXT
+);
+
+const openMessage = async (message: any, key: CryptoKey | null) => (
+    message.encrypted && message.content
+        ? { ...message, content: await openText(key, message.content) }
+        : message
+);
+
+// Pictures opened in the browser get a blob: address, freed when the chat closes.
+let objectUrls: string[] = [];
+
+const freeObjectUrls = () => {
+    objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    objectUrls = [];
+};
+
+const showEncryptedImage = async (view: Message, message: any, key: CryptoKey | null) => {
+    if (!key) {
+        return;
+    }
+    try {
+        const response = await fetch(getChatFileUrl(message.chat_id, message.file));
+        if (!response.ok) {
+            return;
+        }
+        const bytes = new Uint8Array(await decryptBytes(
+            key,
+            new Uint8Array(await response.arrayBuffer()),
+        ));
+        const url = URL.createObjectURL(new Blob([bytes], { type: detectImageType(bytes) }));
+        objectUrls.push(url);
+        view.showImage(url);
+    } catch {
+        // Left as the empty frame.
+    }
+};
 let listsRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
 // Unread counters seen at the last refresh. A counter that grows in a chat
@@ -55,8 +142,14 @@ export async function loadContacts(contactList: any) {
         noticeNewUnread(response.response
             .map((friend: any) => ({ id: friend.chat_id, unread_count: friend.unread_count })));
 
-        contactList.setProps({
-            items: response.response.map((friend: any) => ({
+        const myKeys = await myKeysPromise;
+        const items = await Promise.all(response.response.map(async (friend: any) => {
+            const publicKey = friend.saved ? myKeys?.publicKey : friend.user.public_key;
+            const last = friend.last_message;
+            const lastText = last?.encrypted
+                ? await openText(await getChatKey(friend.chat_id, publicKey), last.content)
+                : last?.content;
+            return {
                 id: friend.chat_id,
                 // The user's own chat for notes, always first in the list.
                 isSaved: Boolean(friend.saved),
@@ -64,13 +157,14 @@ export async function loadContacts(contactList: any) {
                     ? 'Saved Messages'
                     : friend.user.display_name || friend.user.login,
                 avatarUrl: friend.saved ? savedMessagesIcon : getResourceUrl(friend.user.avatar),
-                lastMessage: describeSmileys(friend.last_message?.content),
-                lastMessageTime: formatListTime(friend.last_message?.time),
+                lastMessage: describeSmileys(lastText),
+                lastMessageTime: formatListTime(last?.time),
                 unread_count: friend.unread_count,
                 unreadText: formatUnread(friend.unread_count),
                 isActive: friend.chat_id === activeChatId,
-            })),
-        });
+            };
+        }));
+        contactList.setProps({ items });
     } catch (error) {
         // eslint-disable-next-line
         console.log('error: ', error);
@@ -114,6 +208,7 @@ export const refreshActiveLists = () => (activeChatPage ? refreshLists(activeCha
 // Other chats have no open socket, so their unread counters are polled.
 export const startListsRefresh = (chatPage: any) => {
     activeChatId = null;
+    myKeysPromise = loadMyKeys();
     if (listsRefreshTimer) {
         clearInterval(listsRefreshTimer);
     }
@@ -179,6 +274,7 @@ export const notifyTyping = () => {
 
 const closeActiveSocket = () => {
     hideTyping();
+    freeObjectUrls();
     activeSocket?.close();
     activeSocket = null;
 };
@@ -229,11 +325,20 @@ export const sendImage = async (file: File, caption = '') => {
     }
     const form = document.querySelector('.message-send-form');
     form?.classList.add('message-send-form_sending');
+    const key = activeChatKey;
     try {
         const data = new FormData();
-        data.append('file', await prepareImage(file), file.name);
-        data.append('content', caption);
-        await chatApi.sendFile(activeChatId, data);
+        const picture = await prepareImage(file, Boolean(key));
+        if (key) {
+            // The server gets bytes it cannot read, so it cannot shrink them either.
+            const encrypted = await encryptBytes(key, await picture.arrayBuffer());
+            data.append('file', new Blob([encrypted], { type: 'application/octet-stream' }), 'photo');
+            data.append('content', caption ? await encryptText(key, caption) : '');
+        } else {
+            data.append('file', picture, file.name);
+            data.append('content', caption);
+        }
+        await chatApi.sendFile(activeChatId, data, Boolean(key));
         return true;
     } catch (error) {
         showError(error, 'The picture could not be sent');
@@ -243,11 +348,24 @@ export const sendImage = async (file: File, caption = '') => {
     }
 };
 
+// Encrypting takes a moment: messages wait in line, so they keep their order.
+let sendQueue = Promise.resolve();
+
 export const sendMessage = (content: string) => {
-    if (!content.trim() || activeSocket?.readyState !== WebSocket.OPEN) {
+    const text = content.trim().slice(0, MAX_MESSAGE_LENGTH);
+    const socket = activeSocket;
+    if (!text || socket?.readyState !== WebSocket.OPEN) {
         return false;
     }
-    activeSocket.send(JSON.stringify({ content, type: 'message' }));
+    const key = activeChatKey;
+    sendQueue = sendQueue
+        .then(async () => {
+            const message = key
+                ? { type: 'message', content: await encryptText(key, text), encrypted: true }
+                : { type: 'message', content: text };
+            socket.send(JSON.stringify(message));
+        })
+        .catch(() => showError(null, 'The message could not be sent'));
     lastTypingSentAt = 0;
     return true;
 };
@@ -301,7 +419,12 @@ const markReadMessages = () => {
         });
 };
 
-const renderMessage = (message: any, userId: number, isOlder = false) => {
+const renderMessage = (
+    message: any,
+    userId: number,
+    key: CryptoKey | null,
+    isOlder = false,
+) => {
     const isResponse = message.user_id !== userId;
     const author = isResponse && !activeChatIsDirect ? {
         name: message.user?.display_name || message.user?.login || 'Unknown',
@@ -309,6 +432,9 @@ const renderMessage = (message: any, userId: number, isOlder = false) => {
     } : undefined;
 
     const view = new Message(message, isResponse, author, !isResponse && !activeChatIsSaved);
+    if (message.encrypted && message.file) {
+        showEncryptedImage(view, message, key);
+    }
     if (isOlder) {
         view.addOlderMessage();
         markReadMessages();
@@ -386,7 +512,7 @@ const showConversationEnd = () => {
 // once (addEventListener ignores a repeated function).
 const openPhoto = (event: Event) => {
     const image = (event.target as HTMLElement).closest('.chat-message__image') as HTMLElement;
-    if (image) {
+    if (image?.dataset.full) {
         showPhoto(image.dataset.full!);
     }
 };
@@ -458,24 +584,24 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
         console.log(`Connection closed. Code: ${event.code} | Reason: ${event.reason}`);
     });
 
-    socket.addEventListener('message', (event) => {
-        let data;
-        try {
-            data = JSON.parse(event.data);
-        } catch (error) {
-            console.error('Data parsing error:', error);
-            return;
-        }
+    // Encrypted messages are opened before they are shown. Events wait in line
+    // for that, so they are handled in the order they came.
+    const key = activeChatKey;
+    const openAll = (messages: any[]) => Promise
+        .all(messages.map((message) => openMessage(message, key)));
 
+    const handleData = async (data: any) => {
         if (Array.isArray(data)) {
             // The first page: the newest messages, oldest of them first.
             rememberHistoryPage(data);
-            data.reverse().forEach((message: any) => renderMessage(message, userId));
+            (await openAll(data)).reverse()
+                .forEach((message: any) => renderMessage(message, userId, key));
             fillChatWindow();
         } else if (data.type === 'older') {
             // Newest first, each one put on top: the oldest ends up highest.
             rememberHistoryPage(data.messages);
-            data.messages.forEach((message: any) => renderMessage(message, userId, true));
+            (await openAll(data.messages))
+                .forEach((message: any) => renderMessage(message, userId, key, true));
             fillChatWindow();
             return;
         } else if (data.type === 'chat') {
@@ -497,11 +623,23 @@ const socketСonnection = async (chatId: number, token: string, chatPage: any) =
                     playIncomingSound();
                 }
             }
-            renderMessage(data, userId);
+            renderMessage(await openMessage(data, key), userId, key);
         } else {
             return;
         }
         refreshLists(chatPage);
+    };
+
+    let incoming = Promise.resolve();
+    socket.addEventListener('message', (event) => {
+        let data: any;
+        try {
+            data = JSON.parse(event.data);
+        } catch (error) {
+            console.error('Data parsing error:', error);
+            return;
+        }
+        incoming = incoming.then(() => handleData(data)).catch(console.error);
     });
 };
 
@@ -527,12 +665,26 @@ const openChat = async (
         const users: IUser[] = usersResponse.response;
         const me: any = await authApi.getUser();
 
+        // Chats of two and Saved Messages are encrypted once both sides have a key.
+        const myKeys = await myKeysPromise;
+        const partner = users.find((user) => user.id !== me.response.id);
+        const partnerKey = chat.isSaved ? myKeys?.publicKey : partner?.public_key;
+        const key = chat.isDirect ? await getChatKey(chat.id, partnerKey) : null;
+        let subtitle = '';
+        if (chat.isSaved) {
+            subtitle = 'notes to self · 🔒 end-to-end encrypted';
+        } else if (chat.isDirect) {
+            subtitle = key
+                ? '🔒 end-to-end encrypted'
+                : `not encrypted: ${partner?.display_name || partner?.login} has no key yet`;
+        }
+
         chatWindowHeader.setProps({
             isCreator: !chat.isDirect && chat.createdBy === me.response.id,
             chatName: chat.title,
             chatId: chat.id,
             isDirect: chat.isDirect,
-            isSaved: Boolean(chat.isSaved),
+            subtitle,
             avatarUrl: chat.avatarUrl,
             users,
             usersFormattedString: formatUserList(users),
@@ -541,6 +693,7 @@ const openChat = async (
         activeChatId = chat.id;
         activeChatIsDirect = chat.isDirect;
         activeChatIsSaved = Boolean(chat.isSaved);
+        activeChatKey = key;
         chatPage.setProps({ activeChat: chat });
 
         const token = await getToken(chat.id);

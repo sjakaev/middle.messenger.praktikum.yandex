@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { promisify } from 'node:util';
-import db from './db.js';
+import db, { DATA_DIR } from './db.js';
 
 export const COOKIE_NAME = 'authCookie';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -22,6 +24,25 @@ export async function verifyPassword(password, stored) {
     const candidate = await scrypt(password, salt, 64);
     return crypto.timingSafeEqual(candidate, Buffer.from(hash, 'hex'));
 }
+
+// Before signing in the browser asks for the user's salt. A login nobody has
+// gets a made-up salt that is the same every time, so the answer does not tell
+// which logins exist. The secret behind it is created once and kept with the data.
+const SALT_SECRET_FILE = path.join(DATA_DIR, 'kdf-secret');
+
+function loadSaltSecret() {
+    if (fs.existsSync(SALT_SECRET_FILE)) {
+        return fs.readFileSync(SALT_SECRET_FILE, 'utf8').trim();
+    }
+    const secret = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(SALT_SECRET_FILE, secret, { mode: 0o600 });
+    return secret;
+}
+
+const saltSecret = loadSaltSecret();
+
+export const fakeSalt = (login) => crypto.createHmac('sha256', saltSecret)
+    .update(String(login)).digest('hex').slice(0, 32);
 
 // The database keeps only a hash of the session token: a copy of the
 // database alone does not let anyone sign in as its users.

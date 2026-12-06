@@ -16,7 +16,9 @@ export default class Message extends Block {
         super('section', {
             messageInfo,
             contentHtml: renderSmileys(messageInfo.content),
-            imageUrl: messageInfo.file && messageInfo.chat_id
+            hasImage: Boolean(messageInfo.file),
+            // An encrypted picture is shown once the browser has opened it (showImage).
+            imageUrl: messageInfo.file && messageInfo.chat_id && !messageInfo.encrypted
                 ? getChatFileUrl(messageInfo.chat_id, messageInfo.file)
                 : '',
             timeText: formatMessageTime(messageInfo.time),
@@ -28,6 +30,15 @@ export default class Message extends Block {
                 'data-message-id': String(messageInfo.id),
             },
         });
+    }
+
+    showImage(url: string) {
+        const button = this._element.querySelector('.chat-message__image') as HTMLElement | null;
+        const image = button?.querySelector('img');
+        if (button && image) {
+            button.dataset.full = url;
+            image.src = url;
+        }
     }
 
     static scrollToLastMessage() {

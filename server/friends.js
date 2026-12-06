@@ -24,7 +24,7 @@ const stubReplies = new Map();
 
 // Every message carries its author, so clients can show a name and an avatar.
 const MESSAGE_QUERY = `
-    SELECT m.id, m.chat_id, m.user_id, m.content, m.file, m.time,
+    SELECT m.id, m.chat_id, m.user_id, m.content, m.file, m.encrypted, m.time,
         u.login, u.display_name, u.avatar
     FROM messages m JOIN users u ON u.id = m.user_id
 `;
@@ -35,6 +35,8 @@ const toMessage = (row) => ({
     user_id: row.user_id,
     content: row.content,
     file: row.file ?? null,
+    // Encrypted in the browser: content (and the file) only the chat can open.
+    encrypted: Boolean(row.encrypted),
     time: row.time,
     type: 'message',
     user: { login: row.login, display_name: row.display_name, avatar: row.avatar },
@@ -55,12 +57,13 @@ export function getMessagesBefore(chatId, beforeId, limit) {
         .map(toMessage);
 }
 
-export function addMessage(chatId, userId, content, file = null) {
+export function addMessage(chatId, userId, content, { file = null, encrypted = false } = {}) {
     const { lastInsertRowid } = db
         .prepare(`
-            INSERT INTO messages (chat_id, user_id, content, file, time) VALUES (?, ?, ?, ?, ?)
+            INSERT INTO messages (chat_id, user_id, content, file, encrypted, time)
+            VALUES (?, ?, ?, ?, ?, ?)
         `)
-        .run(chatId, userId, content, file, new Date().toISOString());
+        .run(chatId, userId, content, file, Number(encrypted), new Date().toISOString());
     return toMessage(db.prepare(`${MESSAGE_QUERY} WHERE m.id = ?`).get(lastInsertRowid));
 }
 

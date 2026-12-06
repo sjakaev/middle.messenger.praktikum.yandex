@@ -7,6 +7,7 @@ export interface IMessage {
     chat_id?: number;
     content: string;
     file?: string | null;
+    encrypted?: boolean;
     id: number;
     is_read?: true;
     time: string;

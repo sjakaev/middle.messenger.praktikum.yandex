@@ -7,22 +7,27 @@ import multer from 'multer';
 import db, { UPLOADS_DIR, CHAT_FILES_DIR } from './db.js';
 import {
     hashPassword, verifyPassword, getSessionUserId, startSession, endSession, endOtherSessions,
-    requireAuth,
+    requireAuth, fakeSalt,
 } from './auth.js';
 import { sameOriginOnly, rateLimit, handleAsync } from './security.js';
 import {
     issueSocketToken, closeChatSockets, notifyChat, deliver,
+    ENCRYPTED_CONTENT, MAX_ENCRYPTED_LENGTH,
 } from './ws.js';
 import {
     addMessage, befriendStubs, ensureDirectChat, ensureSavedChat, isDirectChat,
 } from './friends.js';
 import { PUBLIC_KEY, saveSubscription, removeSubscription } from './push.js';
-import { saveAvatar, savePicture, UnreadableImageError } from './images.js';
+import {
+    saveAvatar, savePicture, saveEncryptedFile, UnreadableImageError,
+} from './images.js';
 
+// The user's own view: with the salt and the wrapped private key, which only
+// their password can open.
 const USER_FIELDS = `id, first_name, second_name, display_name, login, email, phone, avatar,
-    gender`;
+    gender, kdf_salt, public_key, encrypted_private_key`;
 // What one user may see about another: no email, phone or gender.
-const PUBLIC_USER_FIELDS = 'id, login, display_name, avatar';
+const PUBLIC_USER_FIELDS = 'id, login, display_name, avatar, public_key';
 const DEFAULT_AVATARS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'avatars');
 // Files in server/avatars: a user gets a random one from the pool of their gender.
 const DEFAULT_AVATAR_COUNTS = { male: 5, female: 5, neutral: 7 };
@@ -42,7 +47,17 @@ const PATTERNS = {
     email: /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+$/,
     phone: /^\+?\d{10,15}$/,
     password: /^.{1,100}$/s,
+    // Made by the browser from the password (see db.js): hex, base64.
+    auth_key: /^[a-f0-9]{64}$/,
+    kdf_salt: /^[a-f0-9]{32}$/,
+    public_key: /^[A-Za-z0-9+/]{40,200}={0,2}$/,
+    encrypted_private_key: /^[A-Za-z0-9+/]{40,1000}={0,2}$/,
 };
+
+const KEY_FIELDS = ['auth_key', 'kdf_salt', 'public_key', 'encrypted_private_key'];
+// The answer to an account from before encryption signing in with the auth key
+// alone: the browser then sends the password too, once (see utils/account.ts).
+const UPGRADE_REQUIRED = 'Password upgrade required';
 
 class ApiError extends Error {
     constructor(status, reason) {
@@ -151,20 +166,34 @@ const signupLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, key: (req) =>
 
 // --- pictures in chats ---
 
-const CHAT_FILE_NAME = /^[a-f0-9]{32}\.(png|jpg|gif|webp)$/;
+const CHAT_FILE_NAME = /^[a-f0-9]{32}\.(png|jpg|gif|webp|bin)$/;
 const MAX_CAPTION_LENGTH = 4000;
 
 const chatFileUpload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 10 * 1024 * 1024, files: 1 },
-    fileFilter: (_req, file, callback) => {
-        if (IMAGE_TYPES.includes(file.mimetype)) {
+    fileFilter: (req, file, callback) => {
+        const isEncrypted = req.query.encrypted === '1';
+        if (isEncrypted ? file.mimetype === 'application/octet-stream'
+            : IMAGE_TYPES.includes(file.mimetype)) {
             callback(null, true);
         } else {
             callback(new ApiError(400, 'Only png, jpeg, gif and webp images can be sent'));
         }
     },
 }).single('file');
+
+// The caption of a picture: plain text, or the encrypted form of it.
+function readCaption(req, isEncrypted) {
+    const raw = String(req.body?.content ?? '');
+    if (!isEncrypted) {
+        return raw.trim().slice(0, MAX_CAPTION_LENGTH);
+    }
+    if (raw && (!ENCRYPTED_CONTENT.test(raw) || raw.length > MAX_ENCRYPTED_LENGTH)) {
+        throw new ApiError(400, 'content is not valid');
+    }
+    return raw;
+}
 
 // Lists show "[photo]" for a picture sent without words.
 const describeLastMessage = (content, file) => content || (file ? '[photo]' : '');
@@ -187,24 +216,35 @@ api.use('/resources', express.static(UPLOADS_DIR, { immutable: true, maxAge: '36
 
 // --- auth ---
 
+// Unknown logins get a salt too (see fakeSalt), so this says nothing about who exists.
+const saltLimit = rateLimit({ windowMs: FIFTEEN_MINUTES, max: 100, key: (req) => req.ip });
+
+api.post('/auth/salt', saltLimit, (req, res) => {
+    const login = String(req.body?.login ?? '');
+    const user = db.prepare('SELECT kdf_salt FROM users WHERE login = ?').get(login);
+    res.json({ salt: user?.kdf_salt ?? fakeSalt(login) });
+});
+
 api.post('/auth/signup', signupLimit, handleAsync(async (req, res) => {
-    validate(req.body, ['login', 'password'], OPTIONAL_PROFILE_FIELDS);
+    validate(req.body, ['login', ...KEY_FIELDS], OPTIONAL_PROFILE_FIELDS);
     const {
-        first_name: firstName, second_name: secondName, login, email, phone, password,
+        first_name: firstName, second_name: secondName, login, email, phone,
+        auth_key: authKey, kdf_salt: kdfSalt, public_key: publicKey,
+        encrypted_private_key: encryptedPrivateKey,
     } = req.body;
     const gender = req.body.gender || null;
     if (gender && !GENDERS.includes(gender)) {
         throw new ApiError(400, 'gender is not valid');
     }
 
-    const passwordHash = await hashPassword(password);
+    const passwordHash = await hashPassword(authKey);
     try {
         const { lastInsertRowid } = db.prepare(`
             INSERT INTO users (
                 first_name, second_name, display_name, login, email, phone, password_hash,
-                gender, avatar
+                gender, avatar, auth_version, kdf_salt, public_key, encrypted_private_key
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 2, ?, ?, ?)
         `).run(
             firstName || null,
             secondName || null,
@@ -215,6 +255,9 @@ api.post('/auth/signup', signupLimit, handleAsync(async (req, res) => {
             passwordHash,
             gender,
             pickDefaultAvatar(gender),
+            kdfSalt,
+            publicKey,
+            encryptedPrivateKey,
         );
         const id = Number(lastInsertRowid);
         befriendStubs(id);
@@ -230,11 +273,29 @@ api.post('/auth/signin', ...signinLimits, handleAsync(async (req, res) => {
     if (getSessionUserId(req)) {
         throw new ApiError(400, 'User already in system');
     }
-    const { login, password } = req.body ?? {};
-    const user = db.prepare('SELECT id, password_hash FROM users WHERE login = ?')
+    validate(req.body, ['auth_key']);
+    const { login, auth_key: authKey, password } = req.body;
+    const user = db.prepare('SELECT id, password_hash, auth_version FROM users WHERE login = ?')
         .get(String(login));
-    if (!user || !await verifyPassword(String(password), user.password_hash)) {
-        throw new ApiError(401, 'Login or password is incorrect');
+    const incorrect = new ApiError(401, 'Login or password is incorrect');
+    if (!user) {
+        throw incorrect;
+    }
+    if (user.auth_version >= 2) {
+        if (!await verifyPassword(authKey, user.password_hash)) {
+            throw incorrect;
+        }
+    } else {
+        // An account from before encryption: the password itself is checked
+        // once more, then only the key made from it is kept.
+        if (password === undefined) {
+            throw new ApiError(409, UPGRADE_REQUIRED);
+        }
+        if (!await verifyPassword(String(password), user.password_hash)) {
+            throw incorrect;
+        }
+        db.prepare('UPDATE users SET password_hash = ?, auth_version = 2 WHERE id = ?')
+            .run(await hashPassword(authKey), user.id);
     }
     startSession(req, res, user.id);
     res.json('OK');
@@ -288,18 +349,40 @@ api.put('/user/profile/avatar', upload, handleAsync(async (req, res) => {
     res.json(getUser(req.userId));
 }));
 
+// A new password: a new key to sign in with and the same private key wrapped anew.
 api.put('/user/password', handleAsync(async (req, res) => {
-    const { oldPassword, newPassword } = req.body ?? {};
+    validate(req.body, ['kdf_salt', 'encrypted_private_key']);
+    validate({ auth_key: req.body.old_auth_key }, ['auth_key']);
+    validate({ auth_key: req.body.new_auth_key }, ['auth_key']);
     const user = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.userId);
-    if (!await verifyPassword(String(oldPassword), user.password_hash)) {
+    if (!await verifyPassword(req.body.old_auth_key, user.password_hash)) {
         throw new ApiError(400, 'Password is incorrect');
     }
-    validate({ password: newPassword }, ['password']);
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?')
-        .run(await hashPassword(newPassword), req.userId);
+    db.prepare(`
+        UPDATE users SET password_hash = ?, kdf_salt = ?, encrypted_private_key = ? WHERE id = ?
+    `).run(
+        await hashPassword(req.body.new_auth_key),
+        req.body.kdf_salt,
+        req.body.encrypted_private_key,
+        req.userId,
+    );
     endOtherSessions(req, req.userId);
     res.json('OK');
 }));
+
+// The key pair of an account made before encryption, created on its first
+// sign-in after it. It is set once: replacing it would lock the old messages.
+api.put('/user/keys', (req, res) => {
+    validate(req.body, ['public_key', 'encrypted_private_key']);
+    const { changes } = db.prepare(`
+        UPDATE users SET public_key = ?, encrypted_private_key = ?
+        WHERE id = ? AND public_key IS NULL AND auth_version >= 2
+    `).run(req.body.public_key, req.body.encrypted_private_key, req.userId);
+    if (!changes) {
+        throw new ApiError(409, 'Keys are already set');
+    }
+    res.json(getUser(req.userId));
+});
 
 // Finds people by the start of their login; a query has to name at least one
 // character, so the list of all users cannot be read out page by page.
@@ -401,7 +484,8 @@ api.get('/chats/:id/users', (req, res) => {
     const chatId = Number(req.params.id);
     requireMembership(chatId, req.userId);
     const users = db.prepare(`
-        SELECT u.id, u.first_name, u.second_name, u.display_name, u.login, u.avatar, cu.role
+        SELECT u.id, u.first_name, u.second_name, u.display_name, u.login, u.avatar,
+            u.public_key, cu.role
         FROM chat_users cu JOIN users u ON u.id = cu.user_id
         WHERE cu.chat_id = ?
         ORDER BY cu.role, u.id
@@ -449,18 +533,20 @@ api.delete('/chats/users', (req, res) => {
 // Contacts, with the user's own Saved Messages chat pinned first.
 api.get('/friends', (req, res) => {
     const saved = db.prepare(`
-        SELECT c.id AS chat_id, lm.content AS lm_content, lm.file AS lm_file, lm.time AS lm_time
+        SELECT c.id AS chat_id, lm.content AS lm_content, lm.file AS lm_file,
+            lm.encrypted AS lm_encrypted, lm.time AS lm_time
         FROM chats c
         LEFT JOIN messages lm
             ON lm.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id)
         WHERE c.is_saved = 1 AND c.created_by = ?
     `).get(req.userId);
     const rows = db.prepare(`
-        SELECT c.id AS chat_id, u.id, u.login, u.display_name, u.avatar,
+        SELECT c.id AS chat_id, u.id, u.login, u.display_name, u.avatar, u.public_key,
             (SELECT COUNT(*) FROM messages m
              WHERE m.chat_id = c.id AND m.id > me.last_read_id AND m.user_id != me.user_id
             ) AS unread_count,
-            lm.content AS lm_content, lm.file AS lm_file, lm.time AS lm_time
+            lm.content AS lm_content, lm.file AS lm_file, lm.encrypted AS lm_encrypted,
+            lm.time AS lm_time
         FROM chat_users me
         JOIN chats c ON c.id = me.chat_id AND c.is_direct = 1
         JOIN chat_users other ON other.chat_id = c.id AND other.user_id != me.user_id
@@ -471,8 +557,10 @@ api.get('/friends', (req, res) => {
         ORDER BY COALESCE(lm.id, 0) DESC, c.id DESC
     `).all(req.userId);
 
+    // An encrypted text is opened by the browser; "[photo]" without words is not encrypted.
     const lastMessage = (row) => (row.lm_time ? {
         content: describeLastMessage(row.lm_content, row.lm_file),
+        encrypted: Boolean(row.lm_encrypted && row.lm_content),
         time: row.lm_time,
     } : null);
 
@@ -487,6 +575,7 @@ api.get('/friends', (req, res) => {
                 login: row.login,
                 display_name: row.display_name,
                 avatar: row.avatar,
+                public_key: row.public_key,
             },
             unread_count: row.unread_count,
             last_message: lastMessage(row),
@@ -555,10 +644,19 @@ api.post('/chats/:id/files', chatFileLimit, (req, _res, next) => {
         throw new ApiError(400, 'file is required');
     }
     const chatId = Number(req.params.id);
-    const caption = String(req.body?.content ?? '').trim().slice(0, MAX_CAPTION_LENGTH);
+    // Encryption is there in the chats of two (and of one, Saved Messages).
+    const isEncrypted = req.query.encrypted === '1';
+    if (isEncrypted && !isDirectChat(chatId)) {
+        throw new ApiError(400, 'Group chats are not encrypted');
+    }
+    const caption = readCaption(req, isEncrypted);
     const dir = path.join(CHAT_FILES_DIR, String(chatId));
-    const file = await savePicture(req.file.buffer, req.file.mimetype, dir);
-    const message = addMessage(chatId, req.userId, caption, file);
+    const file = isEncrypted
+        ? await saveEncryptedFile(req.file.buffer, dir)
+        : await savePicture(req.file.buffer, req.file.mimetype, dir);
+    const message = addMessage(chatId, req.userId, caption, {
+        file, encrypted: isEncrypted,
+    });
     deliver(message);
     res.json(message);
 }));

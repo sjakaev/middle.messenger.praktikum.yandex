@@ -65,3 +65,6 @@ export async function savePicture(buffer, mimetype, dir) {
         .resize(PICTURE_SIDE, PICTURE_SIDE, { fit: 'inside', withoutEnlargement: true }));
     return write(dir, output, '.webp');
 }
+
+// A picture encrypted in the browser: the server cannot look into it, it keeps it as it is.
+export const saveEncryptedFile = (buffer, dir) => write(dir, buffer, '.bin');
