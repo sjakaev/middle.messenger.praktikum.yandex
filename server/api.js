@@ -11,11 +11,11 @@ import {
 } from './auth.js';
 import { sameOriginOnly, rateLimit, handleAsync } from './security.js';
 import {
-    issueSocketToken, closeChatSockets, notifyChat, deliver,
+    issueSocketToken, closeChatSockets, notifyChat, deliver, postMessage,
     ENCRYPTED_CONTENT, MAX_ENCRYPTED_LENGTH,
 } from './ws.js';
 import {
-    addMessage, befriendStubs, ensureDirectChat, ensureSavedChat, isDirectChat,
+    addMessage, befriendStubs, ensureDirectChat, ensureSavedChat, isDirectChat, isEncryptedChat,
 } from './friends.js';
 import { PUBLIC_KEY, saveSubscription, removeSubscription } from './push.js';
 import {
@@ -630,6 +630,30 @@ api.put('/chats/avatar', upload, handleAsync(async (req, res) => {
     res.json(chat);
 }));
 
+// The browser encrypts, the server only insists on it: a browser that did not
+// (the key failed to load, the friend got one a minute ago) is told so instead
+// of leaving the message here in the open.
+function requireEncryption(chatId, isEncrypted) {
+    if (!isEncrypted && isEncryptedChat(chatId)) {
+        throw new ApiError(409, 'This chat is encrypted now. Open it again and resend');
+    }
+}
+
+const messageLimit = rateLimit({
+    windowMs: 10 * 1000, max: 30, key: (req) => `message|${req.userId}`,
+});
+
+api.post('/chats/:id/messages', messageLimit, (req, res) => {
+    const chatId = Number(req.params.id);
+    requireMembership(chatId, req.userId);
+    requireEncryption(chatId, req.body?.encrypted === true);
+    const message = postMessage(chatId, req.userId, req.body ?? {});
+    if (!message) {
+        throw new ApiError(400, 'content is not valid');
+    }
+    res.json(message);
+});
+
 // Sends a picture with an optional caption; the message goes out like any other.
 const chatFileLimit = rateLimit({
     windowMs: 10 * 60 * 1000, max: 30, key: (req) => `file|${req.userId}`,
@@ -649,6 +673,7 @@ api.post('/chats/:id/files', chatFileLimit, (req, _res, next) => {
     if (isEncrypted && !isDirectChat(chatId)) {
         throw new ApiError(400, 'Group chats are not encrypted');
     }
+    requireEncryption(chatId, isEncrypted);
     const caption = readCaption(req, isEncrypted);
     const dir = path.join(CHAT_FILES_DIR, String(chatId));
     const file = isEncrypted

@@ -7,6 +7,7 @@ const tmp = `
         <div class="chat-window-body__messages-wrapper">
         </div>
     </div>
+    <p class="chat-window-body__offline" role="status" hidden>No connection, reconnecting…</p>
     <button class="chat-window-body__new" type="button" hidden></button>
 `;
 

@@ -70,8 +70,6 @@ const othersReadUpTo = db.prepare(`
     SELECT COALESCE(MAX(last_read_id), 0) AS id FROM chat_users WHERE chat_id = ? AND user_id != ?
 `);
 
-const latestMessageId = db.prepare('SELECT MAX(id) AS id FROM messages WHERE chat_id = ?');
-
 const sendReadState = (client) => {
     const { id } = othersReadUpTo.get(client.chatId, client.userId);
     client.send(JSON.stringify({ type: 'read', last_read_id: id }));
@@ -122,26 +120,28 @@ function readContent(data) {
     return ENCRYPTED_CONTENT.test(raw) && raw.length <= MAX_ENCRYPTED_LENGTH ? raw : '';
 }
 
-function broadcastMessage(socket, data) {
+// A message to the chat, over the socket or as a request; null if there is nothing in it.
+export function postMessage(chatId, userId, data) {
     const content = readContent(data);
     if (!content) {
-        return;
+        return null;
     }
-    const encrypted = data.encrypted === true;
-    deliver(addMessage(socket.chatId, socket.userId, content, { encrypted }));
+    const message = addMessage(chatId, userId, content, { encrypted: data.encrypted === true });
+    deliver(message);
 
-    const stubReply = getStubReply(socket.chatId, socket.userId);
+    const stubReply = getStubReply(chatId, userId);
     if (stubReply) {
         // The demo contact reads the message, then starts typing.
         setTimeout(() => {
-            markRead.run(latestMessageId.get(socket.chatId).id, socket.chatId, stubReply.userId);
-            broadcastReadState(socket.chatId);
-            socket.send(JSON.stringify({ type: 'typing', user_id: stubReply.userId }));
+            markRead.run(message.id, chatId, stubReply.userId);
+            broadcastReadState(chatId);
+            notifyChat(chatId, { type: 'typing', user_id: stubReply.userId });
         }, STUB_REPLY_DELAY_MS / 3);
         setTimeout(() => {
-            deliver(addMessage(socket.chatId, stubReply.userId, stubReply.content));
+            deliver(addMessage(chatId, stubReply.userId, stubReply.content));
         }, STUB_REPLY_DELAY_MS);
     }
+    return message;
 }
 
 // Tells the other participants that this user is typing; nothing is stored.
@@ -179,7 +179,7 @@ function handleMessage(socket, raw) {
     }
 
     if (data.type === 'message') {
-        broadcastMessage(socket, data);
+        postMessage(socket.chatId, socket.userId, data);
     } else if (data.type === 'get old') {
         sendOldMessages(socket, data.content);
     } else if (data.type === 'get older') {

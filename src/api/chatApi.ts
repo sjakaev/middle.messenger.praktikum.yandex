@@ -33,6 +33,11 @@ class Api extends BaseAPI {
         return this._http.put('/avatar', data);
     }
 
+    // A connection that died quietly (a laptop after sleep) must not hang forever.
+    sendMessage(chatId: number, data: object) {
+        return this._http.post(`/${chatId}/messages`, data, 15000);
+    }
+
     sendFile(chatId: number, data: object, encrypted = false) {
         return this._http.post(`/${chatId}/files${encrypted ? '?encrypted=1' : ''}`, data);
     }
@@ -42,7 +47,7 @@ class Api extends BaseAPI {
     }
 
     getToken(chatId: number) {
-        return this._http.post(`/token/${chatId}`);
+        return this._http.post(`/token/${chatId}`, {}, 10000);
     }
 }
 
