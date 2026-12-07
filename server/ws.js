@@ -39,10 +39,15 @@ export function closeChatSockets(chatId, userId, reason = 'Removed from chat') {
     });
 }
 
-// Something about the chat itself changed (its name): everybody in it learns.
-export function notifyChat(chatId, event) {
+// Something in the chat changed (its name, a message): everybody in it learns,
+// or only one user, on all their devices.
+export function notifyChat(chatId, event, userId) {
     const payload = JSON.stringify(event);
-    chatSockets.get(chatId)?.forEach((socket) => socket.send(payload));
+    chatSockets.get(chatId)?.forEach((socket) => {
+        if (userId === undefined || socket.userId === userId) {
+            socket.send(payload);
+        }
+    });
 }
 
 function consumeToken(url) {
@@ -81,7 +86,12 @@ function broadcastReadState(chatId) {
 }
 
 function sendOldMessages(socket, offset) {
-    const messages = getMessages(socket.chatId, OLD_MESSAGES_LIMIT, Number(offset) || 0);
+    const messages = getMessages(
+        socket.chatId,
+        socket.userId,
+        OLD_MESSAGES_LIMIT,
+        Number(offset) || 0,
+    );
     if (messages.length) {
         markRead.run(messages[0].id, socket.chatId, socket.userId);
     }
@@ -97,7 +107,12 @@ function sendOlderMessages(socket, beforeId) {
     if (!Number.isInteger(id) || id < 1) {
         return;
     }
-    const messages = getMessagesBefore(socket.chatId, id, OLD_MESSAGES_LIMIT);
+    const messages = getMessagesBefore(
+        socket.chatId,
+        socket.userId,
+        id,
+        OLD_MESSAGES_LIMIT,
+    );
     socket.send(JSON.stringify({ type: 'older', before: id, messages }));
 }
 
@@ -112,7 +127,7 @@ export function deliver(message) {
 }
 
 // What can be checked of a message the server cannot read: its form and size.
-function readContent(data) {
+export function readContent(data) {
     const raw = String(data.content ?? '');
     if (data.encrypted !== true) {
         return raw.trim().slice(0, MAX_MESSAGE_LENGTH);

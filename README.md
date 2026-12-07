@@ -28,6 +28,7 @@ The application's design follows best UX/UI practices and is available for viewi
    - Delete chats with action confirmation.
 - **Messaging**:
    - Send text messages, smileys and pictures (paper clip, paste, drag-and-drop).
+   - Edit messages and delete them, for yourself or for everybody.
    - Display message statuses.
    - Group messages by date.
    - Saved Messages: a chat with yourself for notes.

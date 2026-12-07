@@ -5,6 +5,10 @@ import { renderSmileys } from '../../../utils/smileys.ts';
 import { formatMessageTime } from '../../../utils/formatTime.ts';
 import { getChatFileUrl } from '../../../api/config.ts';
 
+const formatEdited = (message: IMessage) => (
+    message.edited_at ? `edited ${formatMessageTime(message.edited_at)}` : ''
+);
+
 export default class Message extends Block {
     // withStatus: the ticks of an own message; Saved Messages has nobody to read it.
     constructor(
@@ -22,6 +26,8 @@ export default class Message extends Block {
                 ? getChatFileUrl(messageInfo.chat_id, messageInfo.file)
                 : '',
             timeText: formatMessageTime(messageInfo.time),
+            editedText: formatEdited(messageInfo),
+            canEdit: !isResponse && !messageInfo.file && !messageInfo.isLocked,
             isResponse,
             author,
             withStatus,
@@ -29,6 +35,15 @@ export default class Message extends Block {
                 class: `chat-message${isResponse ? ' chat-message_type_responce' : ''}`,
                 'data-message-id': String(messageInfo.id),
             },
+        });
+    }
+
+    // The message was edited: a new text and the note about it.
+    showEdited(messageInfo: IMessage) {
+        this.setProps({
+            messageInfo,
+            contentHtml: renderSmileys(messageInfo.content),
+            editedText: formatEdited(messageInfo),
         });
     }
 

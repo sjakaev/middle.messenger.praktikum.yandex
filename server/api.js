@@ -11,11 +11,12 @@ import {
 } from './auth.js';
 import { sameOriginOnly, rateLimit, handleAsync } from './security.js';
 import {
-    issueSocketToken, closeChatSockets, notifyChat, deliver, postMessage,
+    issueSocketToken, closeChatSockets, notifyChat, deliver, postMessage, readContent,
     ENCRYPTED_CONTENT, MAX_ENCRYPTED_LENGTH,
 } from './ws.js';
 import {
-    addMessage, befriendStubs, ensureDirectChat, ensureSavedChat, isDirectChat, isEncryptedChat,
+    addMessage, befriendStubs, deleteMessage, editMessage, ensureDirectChat, ensureSavedChat,
+    getMessage, hideMessage, isDirectChat, isEncryptedChat,
 } from './friends.js';
 import { PUBLIC_KEY, saveSubscription, removeSubscription } from './push.js';
 import {
@@ -404,15 +405,19 @@ api.post('/user/search', (req, res) => {
 api.get('/chats', (req, res) => {
     const rows = db.prepare(`
         SELECT c.id, c.title, c.avatar, c.created_by,
-            (SELECT COUNT(*) FROM messages m
-             WHERE m.chat_id = c.id AND m.id > cu.last_read_id AND m.user_id != cu.user_id
+            (SELECT COUNT(*) FROM visible_messages m
+             WHERE m.chat_id = c.id AND m.viewer_id = cu.user_id
+                AND m.id > cu.last_read_id AND m.user_id != cu.user_id
             ) AS unread_count,
             lm.content AS lm_content, lm.file AS lm_file, lm.time AS lm_time,
             u.display_name, u.avatar AS user_avatar, u.login
         FROM chat_users cu
         JOIN chats c ON c.id = cu.chat_id
         LEFT JOIN messages lm
-            ON lm.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id)
+            ON lm.id = (
+                SELECT id FROM visible_messages WHERE chat_id = c.id AND viewer_id = cu.user_id
+                ORDER BY id DESC LIMIT 1
+            )
         LEFT JOIN users u ON u.id = lm.user_id
         WHERE cu.user_id = ? AND c.is_direct = 0 AND c.title LIKE ? ESCAPE '\\'
         ORDER BY COALESCE(lm.id, 0) DESC, c.id DESC
@@ -537,13 +542,17 @@ api.get('/friends', (req, res) => {
             lm.encrypted AS lm_encrypted, lm.time AS lm_time
         FROM chats c
         LEFT JOIN messages lm
-            ON lm.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id)
+            ON lm.id = (
+                SELECT id FROM visible_messages WHERE chat_id = c.id AND viewer_id = c.created_by
+                ORDER BY id DESC LIMIT 1
+            )
         WHERE c.is_saved = 1 AND c.created_by = ?
     `).get(req.userId);
     const rows = db.prepare(`
         SELECT c.id AS chat_id, u.id, u.login, u.display_name, u.avatar, u.public_key,
-            (SELECT COUNT(*) FROM messages m
-             WHERE m.chat_id = c.id AND m.id > me.last_read_id AND m.user_id != me.user_id
+            (SELECT COUNT(*) FROM visible_messages m
+             WHERE m.chat_id = c.id AND m.viewer_id = me.user_id
+                AND m.id > me.last_read_id AND m.user_id != me.user_id
             ) AS unread_count,
             lm.content AS lm_content, lm.file AS lm_file, lm.encrypted AS lm_encrypted,
             lm.time AS lm_time
@@ -552,7 +561,10 @@ api.get('/friends', (req, res) => {
         JOIN chat_users other ON other.chat_id = c.id AND other.user_id != me.user_id
         JOIN users u ON u.id = other.user_id
         LEFT JOIN messages lm
-            ON lm.id = (SELECT MAX(id) FROM messages WHERE chat_id = c.id)
+            ON lm.id = (
+                SELECT id FROM visible_messages WHERE chat_id = c.id AND viewer_id = me.user_id
+                ORDER BY id DESC LIMIT 1
+            )
         WHERE me.user_id = ?
         ORDER BY COALESCE(lm.id, 0) DESC, c.id DESC
     `).all(req.userId);
@@ -652,6 +664,58 @@ api.post('/chats/:id/messages', messageLimit, (req, res) => {
         throw new ApiError(400, 'content is not valid');
     }
     res.json(message);
+});
+
+function requireMessage(req) {
+    const chatId = Number(req.params.id);
+    requireMembership(chatId, req.userId);
+    const message = getMessage(chatId, req.userId, Number(req.params.messageId));
+    if (!message) {
+        throw new ApiError(404, 'Message not found');
+    }
+    return message;
+}
+
+function requireOwn(message, userId) {
+    if (message.user_id !== userId) {
+        throw new ApiError(403, 'This is not your message');
+    }
+}
+
+api.put('/chats/:id/messages/:messageId', messageLimit, (req, res) => {
+    const message = requireMessage(req);
+    requireOwn(message, req.userId);
+    if (message.file) {
+        throw new ApiError(400, 'A picture cannot be edited');
+    }
+    const encrypted = req.body?.encrypted === true;
+    requireEncryption(message.chat_id, encrypted);
+    const content = readContent(req.body ?? {});
+    if (!content) {
+        throw new ApiError(400, 'content is not valid');
+    }
+    const edited = editMessage(message, content, encrypted);
+    notifyChat(message.chat_id, { ...edited, type: 'edited' });
+    res.json(edited);
+});
+
+// Any message can be removed from one's own sight, one's own also for everybody.
+api.delete('/chats/:id/messages/:messageId', messageLimit, (req, res) => {
+    const message = requireMessage(req);
+    const event = { type: 'deleted', id: message.id };
+    if (req.body?.for_everyone === true) {
+        requireOwn(message, req.userId);
+        deleteMessage(message.id);
+        if (message.file) {
+            const file = path.join(CHAT_FILES_DIR, String(message.chat_id), message.file);
+            fs.rm(file, { force: true }, () => {});
+        }
+        notifyChat(message.chat_id, event);
+    } else {
+        hideMessage(message.id, req.userId);
+        notifyChat(message.chat_id, event, req.userId);
+    }
+    res.json('OK');
 });
 
 // Sends a picture with an optional caption; the message goes out like any other.

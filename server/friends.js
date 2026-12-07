@@ -23,10 +23,12 @@ const STUBS = [
 const stubReplies = new Map();
 
 // Every message carries its author, so clients can show a name and an avatar.
+// Read by a user, so without those they have deleted for themselves.
 const MESSAGE_QUERY = `
-    SELECT m.id, m.chat_id, m.user_id, m.content, m.file, m.encrypted, m.time,
+    SELECT m.id, m.chat_id, m.user_id, m.content, m.file, m.encrypted, m.time, m.edited_at,
         u.login, u.display_name, u.avatar
-    FROM messages m JOIN users u ON u.id = m.user_id
+    FROM visible_messages m JOIN users u ON u.id = m.user_id
+    WHERE m.viewer_id = ? AND m.chat_id = ?
 `;
 
 const toMessage = (row) => ({
@@ -38,23 +40,29 @@ const toMessage = (row) => ({
     // Encrypted in the browser: content (and the file) only the chat can open.
     encrypted: Boolean(row.encrypted),
     time: row.time,
+    edited_at: row.edited_at ?? null,
     type: 'message',
     user: { login: row.login, display_name: row.display_name, avatar: row.avatar },
 });
 
-export function getMessages(chatId, limit, offset) {
+export function getMessages(chatId, userId, limit, offset) {
     return db
-        .prepare(`${MESSAGE_QUERY} WHERE m.chat_id = ? ORDER BY m.id DESC LIMIT ? OFFSET ?`)
-        .all(chatId, limit, offset)
+        .prepare(`${MESSAGE_QUERY} ORDER BY m.id DESC LIMIT ? OFFSET ?`)
+        .all(userId, chatId, limit, offset)
         .map(toMessage);
 }
 
 // The page of messages older than a known one.
-export function getMessagesBefore(chatId, beforeId, limit) {
+export function getMessagesBefore(chatId, userId, beforeId, limit) {
     return db
-        .prepare(`${MESSAGE_QUERY} WHERE m.chat_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`)
-        .all(chatId, beforeId, limit)
+        .prepare(`${MESSAGE_QUERY} AND m.id < ? ORDER BY m.id DESC LIMIT ?`)
+        .all(userId, chatId, beforeId, limit)
         .map(toMessage);
+}
+
+export function getMessage(chatId, userId, id) {
+    const row = db.prepare(`${MESSAGE_QUERY} AND m.id = ?`).get(userId, chatId, id);
+    return row ? toMessage(row) : null;
 }
 
 export function addMessage(chatId, userId, content, { file = null, encrypted = false } = {}) {
@@ -64,7 +72,23 @@ export function addMessage(chatId, userId, content, { file = null, encrypted = f
             VALUES (?, ?, ?, ?, ?, ?)
         `)
         .run(chatId, userId, content, file, Number(encrypted), new Date().toISOString());
-    return toMessage(db.prepare(`${MESSAGE_QUERY} WHERE m.id = ?`).get(lastInsertRowid));
+    return getMessage(chatId, userId, lastInsertRowid);
+}
+
+export function editMessage(message, content, encrypted) {
+    db.prepare('UPDATE messages SET content = ?, encrypted = ?, edited_at = ? WHERE id = ?')
+        .run(content, Number(encrypted), new Date().toISOString(), message.id);
+    return getMessage(message.chat_id, message.user_id, message.id);
+}
+
+export function deleteMessage(id) {
+    db.prepare('DELETE FROM messages WHERE id = ?').run(id);
+}
+
+// "Delete for me": the others keep the message.
+export function hideMessage(id, userId) {
+    db.prepare('INSERT OR IGNORE INTO hidden_messages (message_id, user_id) VALUES (?, ?)')
+        .run(id, userId);
 }
 
 export function findDirectChatId(userId, friendId) {

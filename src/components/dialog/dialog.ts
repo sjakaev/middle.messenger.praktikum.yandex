@@ -100,6 +100,45 @@ export const showError = (error: any, fallback = 'Something went wrong') => show
     error?.reason || error?.message || fallback,
 );
 
+type ChoiceOptions = {
+    title: string;
+    text: string;
+    choices: { value: string, text: string, isDanger?: boolean }[];
+};
+
+// A question with one or more answers; null when none was picked.
+export const chooseAction = ({ title, text, choices }: ChoiceOptions) => (
+    new Promise<string | null>((resolve) => {
+        let answer: string | null = null;
+        const buttons = choices.map((choice) => `
+            <button class="btn dialog__button${choice.isDanger ? ' dialog__button_danger' : ''}"
+                type="button" data-value="${escape(choice.value)}">${escape(choice.text)}</button>
+        `);
+        openDialog({
+            title,
+            className: choices.length > 1 ? 'dialog__window_choices' : '',
+            bodyHtml: `
+                <p class="dialog__text">${escape(text)}</p>
+                <div class="dialog__actions">
+                    <button class="btn dialog__button dialog__button_secondary" type="button"
+                        data-action="cancel">Cancel</button>
+                    ${buttons.join('')}
+                </div>
+            `,
+            onOpen: (dialog, close) => {
+                dialog.querySelector('[data-action="cancel"]')!.addEventListener('click', close);
+                const choiceButtons = dialog.querySelectorAll<HTMLElement>('[data-value]');
+                choiceButtons.forEach((button) => button.addEventListener('click', () => {
+                    answer = button.dataset.value!;
+                    close();
+                }));
+                choiceButtons[0].focus();
+            },
+            onClose: () => resolve(answer),
+        });
+    })
+);
+
 type ConfirmOptions = {
     title: string;
     text: string;
@@ -108,33 +147,11 @@ type ConfirmOptions = {
 };
 
 // A question with a yes and a no; true only for the yes.
-export const confirmAction = ({
+export const confirmAction = async ({
     title, text, okText, isDanger,
-}: ConfirmOptions) => new Promise<boolean>((resolve) => {
-    let answer = false;
-    openDialog({
-        title,
-        bodyHtml: `
-            <p class="dialog__text">${escape(text)}</p>
-            <div class="dialog__actions">
-                <button class="btn dialog__button dialog__button_secondary" type="button"
-                    data-action="cancel">Cancel</button>
-                <button class="btn dialog__button${isDanger ? ' dialog__button_danger' : ''}"
-                    type="button" data-action="ok">${escape(okText)}</button>
-            </div>
-        `,
-        onOpen: (dialog, close) => {
-            dialog.querySelector('[data-action="cancel"]')!.addEventListener('click', close);
-            const ok = dialog.querySelector('[data-action="ok"]') as HTMLButtonElement;
-            ok.addEventListener('click', () => {
-                answer = true;
-                close();
-            });
-            ok.focus();
-        },
-        onClose: () => resolve(answer),
-    });
-});
+}: ConfirmOptions) => await chooseAction({
+    title, text, choices: [{ value: 'ok', text: okText, isDanger }],
+}) !== null;
 
 type AskTextOptions = {
     title: string;
@@ -142,11 +159,12 @@ type AskTextOptions = {
     okText: string;
     value?: string;
     placeholder?: string;
+    maxLength?: number;
 };
 
 // One line of text; null when the window was closed without an answer.
 export const askText = ({
-    title, label, okText, value = '', placeholder = '',
+    title, label, okText, value = '', placeholder = '', maxLength = 100,
 }: AskTextOptions) => new Promise<string | null>((resolve) => {
     let answer: string | null = null;
     openDialog({
@@ -156,7 +174,7 @@ export const askText = ({
                 <label class="dialog__label" for="dialog-input">${escape(label)}</label>
                 <input class="input__item dialog__input" id="dialog-input" type="text"
                     value="${escape(value)}" placeholder="${escape(placeholder)}"
-                    autocomplete="off" maxlength="100" />
+                    autocomplete="off" maxlength="${maxLength}" />
                 <div class="dialog__actions">
                     <button class="btn dialog__button dialog__button_secondary" type="button"
                         data-action="cancel">Cancel</button>
