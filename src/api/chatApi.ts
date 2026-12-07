@@ -38,6 +38,17 @@ class Api extends BaseAPI {
         return this._http.post(`/${chatId}/messages`, data, 15000);
     }
 
+    editMessage(chatId: number, id: number, data: object) {
+        return this._http.put(`/${chatId}/messages/${id}`, data);
+    }
+
+    deleteMessage(chatId: number, id: number, forEveryone: boolean) {
+        return this._http.delete(
+            `/${chatId}/messages/${id}`,
+            { for_everyone: forEveryone } as object,
+        );
+    }
+
     sendFile(chatId: number, data: object, encrypted = false) {
         return this._http.post(`/${chatId}/files${encrypted ? '?encrypted=1' : ''}`, data);
     }

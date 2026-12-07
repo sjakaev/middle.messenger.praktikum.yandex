@@ -161,6 +161,30 @@ if (!userColumns.includes('kdf_salt')) {
     `);
 }
 
+const hasEditedAt = db.prepare('PRAGMA table_info(messages)').all()
+    .some((column) => column.name === 'edited_at');
+if (!hasEditedAt) {
+    db.exec('ALTER TABLE messages ADD COLUMN edited_at TEXT');
+}
+
+// A message deleted "for me" stays for the others and is hidden from one user.
+// visible_messages is what each member of a chat (viewer_id) gets to see.
+db.exec(`
+    CREATE TABLE IF NOT EXISTS hidden_messages (
+        message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (message_id, user_id)
+    );
+
+    CREATE VIEW IF NOT EXISTS visible_messages AS
+        SELECT m.*, cu.user_id AS viewer_id
+        FROM messages m JOIN chat_users cu ON cu.chat_id = m.chat_id
+        WHERE NOT EXISTS (
+            SELECT 1 FROM hidden_messages h
+            WHERE h.message_id = m.id AND h.user_id = cu.user_id
+        );
+`);
+
 // Lookups by user: their chats, their sessions, their push subscriptions.
 // Everybody has one Saved Messages chat at most.
 db.exec(`

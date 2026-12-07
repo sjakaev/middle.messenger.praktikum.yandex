@@ -35,7 +35,7 @@
 
         img {
             display: block;
-            max-width: min(280px, 70vw);
+            max-width: min(280px, 60vw);
             max-height: 320px;
             min-height: 60px;
             border: 2px solid var(--ink);
@@ -57,6 +57,75 @@
         line-height: 12px;
         text-align: right;
         white-space: nowrap;
+    }
+
+    &__edited {
+        display: block;
+        margin-top: 3px;
+        color: rgb(0 0 0 / 60%);
+        font-size: 11px;
+        font-style: italic;
+        line-height: 12px;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    // Edit and delete, beside the bubble: on hover, or after a tap on the message.
+    &__actions {
+        display: flex;
+        flex: 0 0 auto;
+        flex-direction: column;
+        gap: 4px;
+        width: 28px;
+        // Taller than a message of one line: must not push the messages apart.
+        margin-block: -8px;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    &:not(&_type_responce) &__actions {
+        order: -1;
+    }
+
+    &_selected &__actions,
+    &__actions:focus-within {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    @media (hover: hover) {
+        &:hover &__actions {
+            opacity: 1;
+            pointer-events: auto;
+        }
+    }
+
+    &__action {
+        width: 28px;
+        height: 28px;
+        padding: 3px;
+        background: var(--slate);
+        border: 2px solid var(--ink);
+
+        &:hover {
+            background: var(--orange);
+        }
+
+        &:focus-visible {
+            outline: 3px dashed var(--ink);
+            outline-offset: 2px;
+        }
+
+        svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+            fill: none;
+            stroke: var(--ink);
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
     }
 
     // One tick: the message reached the server. Two: somebody has read it.

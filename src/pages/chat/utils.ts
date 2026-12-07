@@ -10,7 +10,7 @@ import { describeSmileys } from '../../utils/smileys.ts';
 import { isInstalled } from '../../utils/install.ts';
 import { playIncomingSound } from '../../utils/sound.ts';
 import {
-    askText, showError, showMessage, showPhoto,
+    askText, chooseAction, showError, showMessage, showPhoto,
 } from '../../components/dialog/dialog.ts';
 import {
     MAX_SOURCE_BYTES, detectImageType, isSendableImage, prepareImage,
@@ -113,11 +113,13 @@ const openText = async (key: CryptoKey | null, text: string) => (
     key ? decryptText(key, text).catch(() => LOCKED_TEXT) : LOCKED_TEXT
 );
 
-const openMessage = async (message: any, key: CryptoKey | null) => (
-    message.encrypted && message.content
-        ? { ...message, content: await openText(key, message.content) }
-        : message
-);
+const openMessage = async (message: any, key: CryptoKey | null) => {
+    if (!message.encrypted || !message.content) {
+        return message;
+    }
+    const content = await openText(key, message.content);
+    return { ...message, content, isLocked: content === LOCKED_TEXT };
+};
 
 // Pictures opened in the browser get a blob: address, freed when the chat closes.
 let objectUrls: string[] = [];
@@ -392,10 +394,13 @@ export const sendImages = async (files: File[]) => {
     }
 };
 
+// The text of a message as the server gets it.
+const closeText = async (chat: ActiveChat, text: string) => (chat.key
+    ? { content: await encryptText(chat.key, text), encrypted: true }
+    : { content: text });
+
 const postMessage = async (chat: ActiveChat, text: string) => {
-    await chatApi.sendMessage(chat.id, chat.key
-        ? { content: await encryptText(chat.key, text), encrypted: true }
-        : { content: text });
+    await chatApi.sendMessage(chat.id, await closeText(chat, text));
 };
 
 // Messages wait in line, so they keep their order.
@@ -474,6 +479,9 @@ const markReadMessages = () => {
         });
 };
 
+// The messages on the screen, opened, by their id.
+const shownMessages = new Map<number, { message: any, view: Message }>();
+
 const renderMessage = (message: any, chat: ActiveChat, isOlder = false) => {
     const isResponse = message.user_id !== chat.userId;
     const author = isResponse && !chat.isDirect ? {
@@ -482,6 +490,7 @@ const renderMessage = (message: any, chat: ActiveChat, isOlder = false) => {
     } : undefined;
 
     const view = new Message(message, isResponse, author, !isResponse && !chat.isSaved);
+    shownMessages.set(message.id, { message, view });
     if (message.encrypted && message.file) {
         showEncryptedImage(view, message, chat);
     }
@@ -562,12 +571,81 @@ const showConversationEnd = () => {
     hideNewMessages();
 };
 
-// The body element lives as long as the page: the same handlers are added
-// once (addEventListener ignores a repeated function).
-const openPhoto = (event: Event) => {
-    const image = (event.target as HTMLElement).closest('.chat-message__image') as HTMLElement;
-    if (image?.dataset.full) {
-        showPhoto(image.dataset.full!);
+const editMessage = async (chat: ActiveChat, message: any, value = message.content) => {
+    const text = await askText({
+        title: 'edit-message.txt',
+        label: 'Edit the message',
+        okText: 'Save',
+        value,
+        maxLength: MAX_MESSAGE_LENGTH,
+    });
+    if (!text || text === message.content) {
+        return;
+    }
+    try {
+        await chatApi.editMessage(chat.id, message.id, await closeText(chat, text));
+    } catch (error: any) {
+        await showError(error, 'The message was not changed. Check the connection and try again');
+        // Without an answer of the server the new text is worth another try.
+        if (!error?.reason) {
+            await editMessage(chat, message, text);
+        }
+    }
+};
+
+// One's own message goes for oneself or for everybody, somebody else's only
+// for oneself; in Saved Messages there is nobody else to ask about.
+const deleteMessage = async (chat: ActiveChat, message: any) => {
+    const forMe = { value: 'me', text: 'Delete for me' };
+    const forEveryone = {
+        value: 'everyone',
+        text: chat.isDirect ? 'Delete for both' : 'Delete for everyone',
+        isDanger: true,
+    };
+    const isOwn = message.user_id === chat.userId;
+    let choices = isOwn ? [forMe, forEveryone] : [forMe];
+    let text = isOwn
+        ? 'Delete this message?'
+        : 'Delete this message for you? The others will still see it.';
+    if (chat.isSaved) {
+        choices = [{ ...forEveryone, text: 'Delete' }];
+        text = 'Delete this message?';
+    } else if (chat.isDirect && !isOwn) {
+        text = 'Delete this message for you? The other person will still see it.';
+    }
+
+    const choice = await chooseAction({ title: 'delete-message.txt', text, choices });
+    if (!choice) {
+        return;
+    }
+    try {
+        await chatApi.deleteMessage(chat.id, message.id, choice === 'everyone');
+    } catch (error) {
+        showError(error, 'The message was not deleted. Check the connection and try again');
+    }
+};
+
+const handleMessageClick = (event: Event) => {
+    const target = event.target as HTMLElement;
+    const element = target.closest('.chat-message') as HTMLElement | null;
+    const action = (target.closest('.chat-message__action') as HTMLElement | null)?.dataset.action;
+
+    // Without a mouse a tap on a message shows its buttons, another one hides them.
+    const wasSelected = element?.classList.contains('chat-message_selected');
+    document.querySelectorAll('.chat-message_selected')
+        .forEach((selected) => selected.classList.remove('chat-message_selected'));
+    if (!action && !wasSelected && target.closest('.chat-message__element')) {
+        element?.classList.add('chat-message_selected');
+    }
+
+    const shown = shownMessages.get(Number(element?.dataset.messageId));
+    const photo = (target.closest('.chat-message__image') as HTMLElement | null)?.dataset.full;
+    if (photo) {
+        showPhoto(photo);
+    } else if (shown && activeChat && action === 'edit') {
+        editMessage(activeChat, shown.message);
+    } else if (shown && activeChat && action === 'delete') {
+        deleteMessage(activeChat, shown.message);
     }
 };
 
@@ -587,10 +665,12 @@ const sendDroppedImages = (event: DragEvent) => {
     sendImages(files);
 };
 
+// The body element lives as long as the page: the same handlers are added
+// once (addEventListener ignores a repeated function).
 const watchHistoryScroll = () => {
     const body = getChatBody();
     body?.addEventListener('scroll', handleChatScroll, { passive: true });
-    body?.addEventListener('click', openPhoto);
+    body?.addEventListener('click', handleMessageClick);
     body?.addEventListener('dragover', allowDrop);
     body?.addEventListener('drop', sendDroppedImages);
     getNewMessagesButton()?.addEventListener('click', showConversationEnd);
@@ -601,6 +681,7 @@ const clearMessages = () => {
     if (wrapper) {
         wrapper.innerHTML = '';
     }
+    shownMessages.clear();
 };
 
 const showConnectionLost = (isLost: boolean) => {
@@ -608,6 +689,31 @@ const showConnectionLost = (isLost: boolean) => {
     if (notice) {
         notice.hidden = !isLost;
     }
+};
+
+const showEditedMessage = (message: any) => {
+    const shown = shownMessages.get(message.id);
+    if (shown && shown.message.edited_at !== message.edited_at) {
+        shown.message = message;
+        shown.view.showEdited(message);
+        markReadMessages();
+    }
+};
+
+const removeMessage = (id: number) => {
+    shownMessages.get(id)?.view.getContent().remove();
+    shownMessages.delete(id);
+};
+
+// What was edited or deleted while there was no connection, as far as the
+// newest page reaches.
+const syncShownMessages = (messages: any[]) => {
+    messages.forEach(showEditedMessage);
+    const ids = new Set(messages.map((message) => message.id));
+    const reachesFrom = messages.length < HISTORY_PAGE_SIZE ? 0 : Math.min(...ids);
+    [...shownMessages.keys()]
+        .filter((id) => id >= reachesFrom && !ids.has(id))
+        .forEach(removeMessage);
 };
 
 // The newest page comes when the chat opens and after every reconnection. The
@@ -621,6 +727,7 @@ const showNewestPage = (page: any[], messages: any[], chat: ActiveChat) => {
         rememberHistoryPage(page);
         messages.reverse().forEach((message) => renderMessage(message, chat));
     } else {
+        syncShownMessages(messages);
         missed.reverse().forEach((message) => {
             history.newestId = message.id;
             renderMessage(message, chat);
@@ -632,7 +739,9 @@ const handleData = async (data: any, chat: ActiveChat, chatPage: any) => {
     const open = (messages: any[]) => Promise
         .all(messages.map((message) => openMessage(message, chat.key)));
     const messages = await open(
-        Array.isArray(data) ? data : data.messages ?? (data.type === 'message' ? [data] : []),
+        Array.isArray(data)
+            ? data
+            : data.messages ?? (['message', 'edited'].includes(data.type) ? [data] : []),
     );
     // Opening takes a moment, and another chat may be on the screen by now.
     if (chat !== activeChat) {
@@ -654,6 +763,11 @@ const handleData = async (data: any, chat: ActiveChat, chatPage: any) => {
         messages.forEach((message) => renderMessage(message, chat, true));
         fillChatWindow();
         return;
+    } else if (data.type === 'edited') {
+        showEditedMessage(messages[0]);
+    } else if (data.type === 'deleted') {
+        removeMessage(data.id);
+        fillChatWindow();
     } else if (data.type === 'chat') {
         chatPage._children.chatWindowHeader.setProps({ chatName: data.title });
     } else if (data.type === 'read') {

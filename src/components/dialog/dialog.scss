@@ -44,6 +44,7 @@
 
     &__actions {
         display: flex;
+        flex-wrap: wrap;
         justify-content: flex-end;
         gap: 16px;
         margin-top: 20px;
@@ -76,6 +77,11 @@
             }
         }
     }
+}
+
+// Several answers side by side.
+.dialog__window_choices {
+    width: 560px;
 }
 
 .dialog__window_photo {
