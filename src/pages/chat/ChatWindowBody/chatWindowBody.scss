@@ -54,6 +54,27 @@
         }
     }
 
+    // Over the conversation while the connection is being restored.
+    &__offline {
+        position: absolute;
+        z-index: 5;
+        top: 10px;
+        left: 50%;
+        padding: 2px 16px;
+        background: var(--orange);
+        border: var(--line) solid var(--ink);
+        font-family: var(--font-title);
+        font-size: 18px;
+        white-space: nowrap;
+        transform: translateX(-50%);
+
+        @include boil(strong);
+
+        &[hidden] {
+            display: none;
+        }
+    }
+
     // The body is column-reverse, so the first child sits under the messages.
     &__typing {
         display: none;

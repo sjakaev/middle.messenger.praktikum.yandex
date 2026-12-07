@@ -104,6 +104,16 @@ export function ensureSavedChat(userId) {
         .run(Number(lastInsertRowid), userId);
 }
 
+// A direct chat where everybody has a key: nothing unencrypted belongs there.
+export function isEncryptedChat(chatId) {
+    return Boolean(db.prepare(`
+        SELECT 1 FROM chats c WHERE c.id = ? AND c.is_direct = 1 AND NOT EXISTS (
+            SELECT 1 FROM chat_users cu JOIN users u ON u.id = cu.user_id
+            WHERE cu.chat_id = c.id AND u.public_key IS NULL
+        )
+    `).get(chatId));
+}
+
 export function isDirectChat(chatId) {
     return Boolean(db.prepare('SELECT is_direct FROM chats WHERE id = ?').get(chatId)?.is_direct);
 }

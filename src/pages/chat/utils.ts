@@ -9,7 +9,9 @@ import friendsApi from '../../api/friendsApi.ts';
 import { describeSmileys } from '../../utils/smileys.ts';
 import { isInstalled } from '../../utils/install.ts';
 import { playIncomingSound } from '../../utils/sound.ts';
-import { askText, showError, showPhoto } from '../../components/dialog/dialog.ts';
+import {
+    askText, showError, showMessage, showPhoto,
+} from '../../components/dialog/dialog.ts';
 import {
     MAX_SOURCE_BYTES, detectImageType, isSendableImage, prepareImage,
 } from '../../utils/images.ts';
@@ -18,6 +20,7 @@ import {
 } from '../../utils/e2e.ts';
 import { StoredKeys, loadKeys } from '../../utils/keyStore.ts';
 import { signOut } from '../../utils/account.ts';
+import LiveSocket from '../../utils/LiveSocket.ts';
 import { formatListTime } from '../../utils/formatTime.ts';
 import defaultAvatarIcon from '../../assets/default-avatar.svg';
 import savedMessagesIcon from '../../assets/saved-messages.svg';
@@ -33,49 +36,77 @@ const formatUnread = (count: number) => (count > 99 ? '99+' : String(count));
 
 
 const LISTS_REFRESH_INTERVAL_MS = 5000;
-let activeChatId: number | null = null;
-let activeChatIsDirect = false;
-let activeChatIsSaved = false;
-// The key of the open chat; null where it is not encrypted (groups, people
-// without a key yet, the demo contacts).
-let activeChatKey: CryptoKey | null = null;
+
+// The chat on the screen. Everything that belongs to it is here and changes at
+// once, so what is sent or shown cannot mix up two chats. Work that waits for
+// something keeps its own reference and compares it afterwards.
+interface ActiveChat {
+    id: number;
+    userId: number;
+    isDirect: boolean;
+    isSaved: boolean;
+    // null: not encrypted (groups, people without a key yet, the demo contacts).
+    key: CryptoKey | null;
+}
+
+let activeChat: ActiveChat | null = null;
+let connection: LiveSocket | null = null;
 
 // --- end-to-end encryption (utils/e2e.ts) ---
 
 const MAX_MESSAGE_LENGTH = 4000;
 const LOCKED_TEXT = '[could not decrypt]';
-let myKeysPromise: Promise<StoredKeys | null> = Promise.resolve(null);
 
 // The private key lives in this browser from the sign-in on. A session
-// without it (another browser's data cleared, a session from before
-// encryption) signs in again, which brings the key back.
+// without it (cleared browser data, a session from before encryption) signs in
+// again, which brings the key back.
 const loadMyKeys = async () => {
-    try {
-        const me: any = await authApi.getUser();
-        const keys = await loadKeys(me.response.id);
-        if (!keys) {
-            await signOut();
-            Router.go('/sign-in');
-        }
-        return keys;
-    } catch {
-        return null;
+    const me: any = await authApi.getUser();
+    const keys = await loadKeys(me.response.id);
+    if (!keys) {
+        await signOut();
+        Router.go('/sign-in');
+        throw new Error('Sign in again to open your chats');
     }
+    return keys;
 };
 
-const chatKeys = new Map<string, Promise<CryptoKey>>();
+// A failure (no network) is not remembered: the next chat or list asks again.
+let myKeys: Promise<StoredKeys> | null = null;
+
+const getMyKeys = () => {
+    if (!myKeys) {
+        const loading = loadMyKeys();
+        myKeys = loading;
+        loading.catch(() => {
+            if (myKeys === loading) {
+                myKeys = null;
+            }
+        });
+    }
+    return myKeys;
+};
 
 // The key of a chat with the owner of this public key (one's own: Saved Messages).
+// null only for somebody without a key. Anything going wrong is an error and
+// never "not encrypted": otherwise a hiccup would send messages in the open.
 const getChatKey = async (chatId: number, publicKey?: string | null) => {
-    const keys = await myKeysPromise;
-    if (!keys || !publicKey) {
+    if (!publicKey) {
         return null;
     }
+    const keys = await getMyKeys();
+    return deriveChatKey(keys.privateKey, publicKey, chatId);
+};
+
+// The lists refresh every few seconds: their keys are kept.
+const previewKeys = new Map<string, CryptoKey | null>();
+
+const getPreviewKey = async (chatId: number, publicKey?: string | null) => {
     const name = `${chatId}:${publicKey}`;
-    if (!chatKeys.has(name)) {
-        chatKeys.set(name, deriveChatKey(keys.privateKey, publicKey, chatId));
+    if (!previewKeys.has(name)) {
+        previewKeys.set(name, await getChatKey(chatId, publicKey));
     }
-    return chatKeys.get(name)!.catch(() => null);
+    return previewKeys.get(name)!;
 };
 
 const openText = async (key: CryptoKey | null, text: string) => (
@@ -96,8 +127,8 @@ const freeObjectUrls = () => {
     objectUrls = [];
 };
 
-const showEncryptedImage = async (view: Message, message: any, key: CryptoKey | null) => {
-    if (!key) {
+const showEncryptedImage = async (view: Message, message: any, chat: ActiveChat) => {
+    if (!chat.key) {
         return;
     }
     try {
@@ -106,9 +137,12 @@ const showEncryptedImage = async (view: Message, message: any, key: CryptoKey | 
             return;
         }
         const bytes = new Uint8Array(await decryptBytes(
-            key,
+            chat.key,
             new Uint8Array(await response.arrayBuffer()),
         ));
+        if (chat !== activeChat) {
+            return;
+        }
         const url = URL.createObjectURL(new Blob([bytes], { type: detectImageType(bytes) }));
         objectUrls.push(url);
         view.showImage(url);
@@ -126,7 +160,7 @@ const noticeNewUnread = (chats: { id: number, unread_count: number }[]) => {
     let hasNew = false;
     chats.forEach(({ id, unread_count: count }) => {
         const known = knownUnread.get(id);
-        if (known !== undefined && count > known && id !== activeChatId) {
+        if (known !== undefined && count > known && id !== activeChat?.id) {
             hasNew = true;
         }
         knownUnread.set(id, count);
@@ -142,12 +176,16 @@ export async function loadContacts(contactList: any) {
         noticeNewUnread(response.response
             .map((friend: any) => ({ id: friend.chat_id, unread_count: friend.unread_count })));
 
-        const myKeys = await myKeysPromise;
+        const keys = await getMyKeys();
         const items = await Promise.all(response.response.map(async (friend: any) => {
-            const publicKey = friend.saved ? myKeys?.publicKey : friend.user.public_key;
+            const publicKey = friend.saved ? keys.publicKey : friend.user.public_key;
             const last = friend.last_message;
             const lastText = last?.encrypted
-                ? await openText(await getChatKey(friend.chat_id, publicKey), last.content)
+                ? await openText(
+                    // One friend's broken key must not take the whole list down.
+                    await getPreviewKey(friend.chat_id, publicKey).catch(() => null),
+                    last.content,
+                )
                 : last?.content;
             return {
                 id: friend.chat_id,
@@ -161,7 +199,7 @@ export async function loadContacts(contactList: any) {
                 lastMessageTime: formatListTime(last?.time),
                 unread_count: friend.unread_count,
                 unreadText: formatUnread(friend.unread_count),
-                isActive: friend.chat_id === activeChatId,
+                isActive: friend.chat_id === activeChat?.id,
             };
         }));
         contactList.setProps({ items });
@@ -180,7 +218,7 @@ export async function componentInit(сhatList: any) {
         сhatList.setProps({
             items: chats.map((chat) => ({
                 ...chat,
-                isActive: chat.id === activeChatId,
+                isActive: chat.id === activeChat?.id,
                 unreadText: formatUnread(chat.unread_count),
                 avatarUrl: getResourceUrl(chat.avatar),
                 lastMessageTime: formatListTime(chat.last_message?.time),
@@ -207,8 +245,10 @@ export const refreshActiveLists = () => (activeChatPage ? refreshLists(activeCha
 
 // Other chats have no open socket, so their unread counters are polled.
 export const startListsRefresh = (chatPage: any) => {
-    activeChatId = null;
-    myKeysPromise = loadMyKeys();
+    leaveChat();
+    // Somebody else may have signed in since.
+    myKeys = null;
+    previewKeys.clear();
     if (listsRefreshTimer) {
         clearInterval(listsRefreshTimer);
     }
@@ -227,11 +267,10 @@ export function getChatById(userChats: IChat[], chatId: number) {
 export const openSettingsPage = (event: Event) => {
     event.preventDefault();
     event.stopPropagation();
+    leaveChat();
     Router.go('/settings');
 };
 
-const PING_INTERVAL_MS = 30000;
-let activeSocket: WebSocket | null = null;
 let activeChatPage: any = null;
 
 const TYPING_SEND_INTERVAL_MS = 2000;
@@ -251,7 +290,7 @@ const showTyping = (event: any) => {
     if (!indicator || !name) {
         return;
     }
-    name.textContent = activeChatIsDirect
+    name.textContent = activeChat?.isDirect
         ? ''
         : event.user?.display_name || event.user?.login || '';
     indicator.classList.add('chat-window-body__typing_visible');
@@ -264,25 +303,26 @@ const showTyping = (event: any) => {
 
 export const notifyTyping = () => {
     const now = Date.now();
-    if (activeSocket?.readyState !== WebSocket.OPEN
-        || now - lastTypingSentAt < TYPING_SEND_INTERVAL_MS) {
-        return;
+    if (now - lastTypingSentAt >= TYPING_SEND_INTERVAL_MS && connection?.send({ type: 'typing' })) {
+        lastTypingSentAt = now;
     }
-    lastTypingSentAt = now;
-    activeSocket.send(JSON.stringify({ type: 'typing' }));
 };
 
-const closeActiveSocket = () => {
+// Counts the chats asked for: an answer for any but the last one is too late.
+let openAttempt = 0;
+
+function leaveChat() {
+    openAttempt += 1;
+    connection?.close();
+    connection = null;
+    activeChat = null;
     hideTyping();
     freeObjectUrls();
-    activeSocket?.close();
-    activeSocket = null;
-};
+}
 
 // Back to the lists: on a phone the open chat covers them.
 export const closeChat = () => {
-    closeActiveSocket();
-    activeChatId = null;
+    leaveChat();
     if (activeChatPage) {
         activeChatPage.setProps({ activeChat: undefined });
         refreshLists(activeChatPage);
@@ -309,63 +349,78 @@ export const createNewChat = async (event: Event, сhatList: any) => {
     }
 };
 
-// A picture for the open chat: from the paper clip, a paste or a drop. It
-// comes back over the socket like any other message.
-export const sendImage = async (file: File, caption = '') => {
-    if (!activeChatId) {
-        return false;
-    }
+// A picture from the paper clip, a paste or a drop. It comes back over the
+// socket like any other message.
+const sendImage = async (chat: ActiveChat, file: File) => {
     if (!isSendableImage(file)) {
         showError(null, 'Only png, jpeg, gif and webp images can be sent');
-        return false;
+        return;
     }
     if (file.size > MAX_SOURCE_BYTES) {
         showError(null, 'The picture is too big');
-        return false;
+        return;
     }
     const form = document.querySelector('.message-send-form');
     form?.classList.add('message-send-form_sending');
-    const key = activeChatKey;
     try {
         const data = new FormData();
-        const picture = await prepareImage(file, Boolean(key));
-        if (key) {
+        const picture = await prepareImage(file, Boolean(chat.key));
+        if (chat.key) {
             // The server gets bytes it cannot read, so it cannot shrink them either.
-            const encrypted = await encryptBytes(key, await picture.arrayBuffer());
+            const encrypted = await encryptBytes(chat.key, await picture.arrayBuffer());
             data.append('file', new Blob([encrypted], { type: 'application/octet-stream' }), 'photo');
-            data.append('content', caption ? await encryptText(key, caption) : '');
         } else {
             data.append('file', picture, file.name);
-            data.append('content', caption);
         }
-        await chatApi.sendFile(activeChatId, data, Boolean(key));
-        return true;
+        await chatApi.sendFile(chat.id, data, Boolean(chat.key));
     } catch (error) {
         showError(error, 'The picture could not be sent');
-        return false;
     } finally {
         form?.classList.remove('message-send-form_sending');
     }
 };
 
-// Encrypting takes a moment: messages wait in line, so they keep their order.
+// Several pictures go one after another, in the order they were given, all to
+// the chat that is open now, whichever is open by the time of the last one.
+export const sendImages = async (files: File[]) => {
+    const chat = activeChat;
+    if (chat) {
+        await files.reduce(
+            (queue, file) => queue.then(() => sendImage(chat, file)),
+            Promise.resolve(),
+        );
+    }
+};
+
+const postMessage = async (chat: ActiveChat, text: string) => {
+    await chatApi.sendMessage(chat.id, chat.key
+        ? { content: await encryptText(chat.key, text), encrypted: true }
+        : { content: text });
+};
+
+// Messages wait in line, so they keep their order.
 let sendQueue = Promise.resolve();
 
-export const sendMessage = (content: string) => {
+// A request and not the socket: it says whether the message has arrived. One
+// that has not goes back to the field it was typed in (giveBack).
+// eslint-disable-next-line no-unused-vars
+export const sendMessage = (content: string, giveBack: (text: string) => void = () => {}) => {
     const text = content.trim().slice(0, MAX_MESSAGE_LENGTH);
-    const socket = activeSocket;
-    if (!text || socket?.readyState !== WebSocket.OPEN) {
+    const chat = activeChat;
+    if (!text || !chat) {
         return false;
     }
-    const key = activeChatKey;
     sendQueue = sendQueue
-        .then(async () => {
-            const message = key
-                ? { type: 'message', content: await encryptText(key, text), encrypted: true }
-                : { type: 'message', content: text };
-            socket.send(JSON.stringify(message));
-        })
-        .catch(() => showError(null, 'The message could not be sent'));
+        .then(() => postMessage(chat, text))
+        .catch((error: any) => {
+            const reason = error?.reason || 'Check the connection and try again';
+            if (activeChat?.id === chat.id) {
+                giveBack(text);
+                showMessage('error.txt', `The message was not sent. ${reason}`);
+            } else {
+                showMessage('error.txt', `This message was not sent: "${text}". ${reason}`);
+            }
+        });
     lastTypingSentAt = 0;
     return true;
 };
@@ -419,21 +474,16 @@ const markReadMessages = () => {
         });
 };
 
-const renderMessage = (
-    message: any,
-    userId: number,
-    key: CryptoKey | null,
-    isOlder = false,
-) => {
-    const isResponse = message.user_id !== userId;
-    const author = isResponse && !activeChatIsDirect ? {
+const renderMessage = (message: any, chat: ActiveChat, isOlder = false) => {
+    const isResponse = message.user_id !== chat.userId;
+    const author = isResponse && !chat.isDirect ? {
         name: message.user?.display_name || message.user?.login || 'Unknown',
         avatarUrl: getResourceUrl(message.user?.avatar) || defaultAvatarIcon,
     } : undefined;
 
-    const view = new Message(message, isResponse, author, !isResponse && !activeChatIsSaved);
+    const view = new Message(message, isResponse, author, !isResponse && !chat.isSaved);
     if (message.encrypted && message.file) {
-        showEncryptedImage(view, message, key);
+        showEncryptedImage(view, message, chat);
     }
     if (isOlder) {
         view.addOlderMessage();
@@ -459,17 +509,23 @@ const HISTORY_PRELOAD_PX = 200;
 
 const history = {
     oldestId: Infinity,
+    newestId: 0,
     hasMore: false,
+    // The first page is on the screen.
+    isShown: false,
     isLoading: false,
 };
 
 const resetHistory = () => {
-    Object.assign(history, { oldestId: Infinity, hasMore: false, isLoading: false });
+    Object.assign(history, {
+        oldestId: Infinity, newestId: 0, hasMore: false, isLoading: false, isShown: false,
+    });
 };
 
 const rememberHistoryPage = (messages: any[]) => {
     messages.forEach((message) => {
         history.oldestId = Math.min(history.oldestId, message.id);
+        history.newestId = Math.max(history.newestId, message.id);
     });
     history.hasMore = messages.length === HISTORY_PAGE_SIZE;
     history.isLoading = false;
@@ -485,12 +541,10 @@ const isNearHistoryTop = (body: HTMLElement) => (
 
 const loadOlderMessages = () => {
     const body = getChatBody();
-    if (!body || !history.hasMore || history.isLoading
-        || activeSocket?.readyState !== WebSocket.OPEN || !isNearHistoryTop(body)) {
+    if (!body || !history.hasMore || history.isLoading || !connection || !isNearHistoryTop(body)) {
         return;
     }
-    history.isLoading = true;
-    activeSocket.send(JSON.stringify({ type: 'get older', content: history.oldestId }));
+    history.isLoading = connection.send({ type: 'get older', content: history.oldestId });
 };
 
 // A page that does not fill the window cannot be scrolled: load the next one.
@@ -530,7 +584,7 @@ const sendDroppedImages = (event: DragEvent) => {
         return;
     }
     event.preventDefault();
-    files.reduce((queue, file) => queue.then(() => sendImage(file)), Promise.resolve(true));
+    sendImages(files);
 };
 
 const watchHistoryScroll = () => {
@@ -542,110 +596,119 @@ const watchHistoryScroll = () => {
     getNewMessagesButton()?.addEventListener('click', showConversationEnd);
 };
 
-const socketСonnection = async (chatId: number, token: string, chatPage: any) => {
-    const user: any = await authApi.getUser();
-    const userId = user.response.id;
-
-    closeActiveSocket();
-    const socket = new WebSocket(getChatSocketUrl(userId, chatId, token));
-    activeSocket = socket;
-
-    const pingInterval = setInterval(() => {
-        if (socket.readyState === WebSocket.OPEN) {
-            socket.send(JSON.stringify({ type: 'ping' }));
-        }
-    }, PING_INTERVAL_MS);
-
-    resetHistory();
-    hideNewMessages();
-    othersReadId = 0;
-    watchHistoryScroll();
-
-    socket.addEventListener('open', () => {
-        const messagesWrapper = document
-            .querySelector('.chat-window-body__messages-wrapper');
-        if (messagesWrapper) {
-            messagesWrapper.innerHTML = '';
-        }
-
-        socket.send(JSON.stringify({
-            content: '0',
-            type: 'get old',
-        }));
-    });
-
-    socket.addEventListener('close', (event) => {
-        clearInterval(pingInterval);
-        // The chat was deleted or this user removed from it by somebody else.
-        if (socket === activeSocket && ['Chat deleted', 'Removed from chat'].includes(event.reason)) {
-            closeChat();
-        }
-        // eslint-disable-next-line
-        console.log(`Connection closed. Code: ${event.code} | Reason: ${event.reason}`);
-    });
-
-    // Encrypted messages are opened before they are shown. Events wait in line
-    // for that, so they are handled in the order they came.
-    const key = activeChatKey;
-    const openAll = (messages: any[]) => Promise
-        .all(messages.map((message) => openMessage(message, key)));
-
-    const handleData = async (data: any) => {
-        if (Array.isArray(data)) {
-            // The first page: the newest messages, oldest of them first.
-            rememberHistoryPage(data);
-            (await openAll(data)).reverse()
-                .forEach((message: any) => renderMessage(message, userId, key));
-            fillChatWindow();
-        } else if (data.type === 'older') {
-            // Newest first, each one put on top: the oldest ends up highest.
-            rememberHistoryPage(data.messages);
-            (await openAll(data.messages))
-                .forEach((message: any) => renderMessage(message, userId, key, true));
-            fillChatWindow();
-            return;
-        } else if (data.type === 'chat') {
-            chatPage._children.chatWindowHeader.setProps({ chatName: data.title });
-            refreshLists(chatPage);
-            return;
-        } else if (data.type === 'read') {
-            othersReadId = Math.max(othersReadId, Number(data.last_read_id) || 0);
-            markReadMessages();
-            return;
-        } else if (data.type === 'typing') {
-            showTyping(data);
-            return;
-        } else if (data.type === 'message') {
-            if (data.user_id !== userId) {
-                hideTyping();
-                // In the open chat a sound only matters when the window is not in front.
-                if (document.hidden || !document.hasFocus()) {
-                    playIncomingSound();
-                }
-            }
-            renderMessage(await openMessage(data, key), userId, key);
-        } else {
-            return;
-        }
-        refreshLists(chatPage);
-    };
-
-    let incoming = Promise.resolve();
-    socket.addEventListener('message', (event) => {
-        let data: any;
-        try {
-            data = JSON.parse(event.data);
-        } catch (error) {
-            console.error('Data parsing error:', error);
-            return;
-        }
-        incoming = incoming.then(() => handleData(data)).catch(console.error);
-    });
+const clearMessages = () => {
+    const wrapper = document.querySelector('.chat-window-body__messages-wrapper');
+    if (wrapper) {
+        wrapper.innerHTML = '';
+    }
 };
 
-const getToken = async (chatId: number) => {
-    const response: any = await chatApi.getToken(chatId);
-    return response.response.token;
+const showConnectionLost = (isLost: boolean) => {
+    const notice = document.querySelector('.chat-window-body__offline') as HTMLElement | null;
+    if (notice) {
+        notice.hidden = !isLost;
+    }
+};
+
+// The newest page comes when the chat opens and after every reconnection. The
+// second time only what was missed is added, and the reader stays where they are.
+const showNewestPage = (page: any[], messages: any[], chat: ActiveChat) => {
+    const missed = messages.filter((message) => message.id > history.newestId);
+    // A whole page missed: there may be more in between, so start over.
+    if (!history.newestId || missed.length === HISTORY_PAGE_SIZE) {
+        clearMessages();
+        resetHistory();
+        rememberHistoryPage(page);
+        messages.reverse().forEach((message) => renderMessage(message, chat));
+    } else {
+        missed.reverse().forEach((message) => {
+            history.newestId = message.id;
+            renderMessage(message, chat);
+        });
+    }
+};
+
+const handleData = async (data: any, chat: ActiveChat, chatPage: any) => {
+    const open = (messages: any[]) => Promise
+        .all(messages.map((message) => openMessage(message, chat.key)));
+    const messages = await open(
+        Array.isArray(data) ? data : data.messages ?? (data.type === 'message' ? [data] : []),
+    );
+    // Opening takes a moment, and another chat may be on the screen by now.
+    if (chat !== activeChat) {
+        return;
+    }
+
+    if (Array.isArray(data)) {
+        showNewestPage(data, messages, chat);
+        history.isShown = true;
+        history.isLoading = false;
+        fillChatWindow();
+    } else if (data.type === 'older') {
+        // Asked for twice around a reconnection: the second answer is not needed.
+        if (data.before !== history.oldestId) {
+            return;
+        }
+        // Newest first, each one put on top: the oldest ends up highest.
+        rememberHistoryPage(data.messages);
+        messages.forEach((message) => renderMessage(message, chat, true));
+        fillChatWindow();
+        return;
+    } else if (data.type === 'chat') {
+        chatPage._children.chatWindowHeader.setProps({ chatName: data.title });
+    } else if (data.type === 'read') {
+        othersReadId = Math.max(othersReadId, Number(data.last_read_id) || 0);
+        markReadMessages();
+        return;
+    } else if (data.type === 'typing') {
+        showTyping(data);
+        return;
+    } else if (data.type === 'message') {
+        // The first page is still on its way and will have this message too.
+        if (!history.isShown || data.id <= history.newestId) {
+            return;
+        }
+        if (data.user_id !== chat.userId) {
+            hideTyping();
+            // In the open chat a sound only matters when the window is not in front.
+            if (document.hidden || !document.hasFocus()) {
+                playIncomingSound();
+            }
+        }
+        history.newestId = data.id;
+        history.oldestId = Math.min(history.oldestId, data.id);
+        renderMessage(messages[0], chat);
+    } else {
+        return;
+    }
+    refreshLists(chatPage);
+};
+
+// Reasons the server gives when there is no chat (or no session) to come back to.
+const FINAL_REASONS = ['Chat deleted', 'Removed from chat', 'No chat', 'Cookie is not valid'];
+
+const connectTo = (chat: ActiveChat, chatPage: any) => {
+    // Encrypted messages are opened before they are shown. Events wait in line
+    // for that, so they are handled in the order they came.
+    let incoming = Promise.resolve();
+
+    const socket = new LiveSocket({
+        getUrl: async () => {
+            const response: any = await chatApi.getToken(chat.id);
+            return getChatSocketUrl(chat.userId, chat.id, response.response.token);
+        },
+        onOpen: () => {
+            history.isLoading = false;
+            socket.send({ type: 'get old', content: '0' });
+        },
+        onData: (data) => {
+            incoming = incoming.then(() => handleData(data, chat, chatPage)).catch(console.error);
+        },
+        onStatus: (isOnline) => showConnectionLost(!isOnline),
+        finalReasons: FINAL_REASONS,
+        onFinal: closeChat,
+    });
+    return socket;
 };
 
 const openChat = async (
@@ -660,27 +723,45 @@ const openChat = async (
     chatWindowHeader: any,
     chatPage: any,
 ) => {
+    openAttempt += 1;
+    const attempt = openAttempt;
     try {
-        const usersResponse: any = await chatApi.getChatUsers(chat.id);
+        const [usersResponse, meResponse]: any[] = await Promise.all([
+            chatApi.getChatUsers(chat.id), authApi.getUser(),
+        ]);
         const users: IUser[] = usersResponse.response;
-        const me: any = await authApi.getUser();
+        const userId = meResponse.response.id;
 
-        // Chats of two and Saved Messages are encrypted once both sides have a key.
-        const myKeys = await myKeysPromise;
-        const partner = users.find((user) => user.id !== me.response.id);
-        const partnerKey = chat.isSaved ? myKeys?.publicKey : partner?.public_key;
-        const key = chat.isDirect ? await getChatKey(chat.id, partnerKey) : null;
-        let subtitle = '';
-        if (chat.isSaved) {
-            subtitle = 'notes to self · end-to-end encrypted';
-        } else if (chat.isDirect) {
-            subtitle = key
-                ? 'end-to-end encrypted'
-                : `not encrypted: ${partner?.display_name || partner?.login} has no key yet`;
+        // Chats of two are encrypted once both sides have a key; a direct chat
+        // with nobody else in it is Saved Messages.
+        const partner = users.find((user) => user.id !== userId);
+        let key: CryptoKey | null = null;
+        if (chat.isDirect) {
+            const publicKey = partner ? partner.public_key : (await getMyKeys()).publicKey;
+            key = await getChatKey(chat.id, publicKey);
         }
 
+        // Another chat was asked for in the meantime, or the page was left.
+        if (attempt !== openAttempt) {
+            return;
+        }
+
+        // Everything is at hand: from here on nothing waits, so the previous
+        // chat stays whole until this one replaces it.
+        leaveChat();
+        activeChat = {
+            id: chat.id, userId, isDirect: chat.isDirect, isSaved: chat.isDirect && !partner, key,
+        };
+        activeChatPage = chatPage;
+
+        let subtitle = '';
+        if (chat.isDirect && key) {
+            subtitle = `${partner ? '' : 'notes to self · '}end-to-end encrypted`;
+        } else if (chat.isDirect) {
+            subtitle = `not encrypted: ${partner?.display_name || partner?.login} has no key yet`;
+        }
         chatWindowHeader.setProps({
-            isCreator: !chat.isDirect && chat.createdBy === me.response.id,
+            isCreator: !chat.isDirect && chat.createdBy === userId,
             chatName: chat.title,
             chatId: chat.id,
             isDirect: chat.isDirect,
@@ -689,17 +770,19 @@ const openChat = async (
             users,
             usersFormattedString: formatUserList(users),
         });
-        activeChatPage = chatPage;
-        activeChatId = chat.id;
-        activeChatIsDirect = chat.isDirect;
-        activeChatIsSaved = Boolean(chat.isSaved);
-        activeChatKey = key;
         chatPage.setProps({ activeChat: chat });
 
-        const token = await getToken(chat.id);
-        await socketСonnection(chat.id, token, chatPage);
+        clearMessages();
+        resetHistory();
+        hideNewMessages();
+        showConnectionLost(false);
+        othersReadId = 0;
+        watchHistoryScroll();
+        connection = connectTo(activeChat, chatPage);
     } catch (error) {
-        showError(error);
+        if (attempt === openAttempt) {
+            showError(error, 'The chat could not be opened. Check the connection and try again');
+        }
     }
 };
 

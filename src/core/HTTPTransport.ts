@@ -16,7 +16,7 @@ type Options = {
     timeout?: number;
 };
 
-type HTTPMethod = (url: string, options?: Options) => Promise<unknown>
+type HTTPMethod = (url: string, options?: Options, timeout?: number) => Promise<unknown>
 
 function queryStringify(data: Record<string, any>) {
     if (typeof data !== 'object') {
@@ -40,8 +40,8 @@ class HTTPTransport {
     get: HTTPMethod = (url, data = {}) => this
         .request(this._baseUrl + url, { data, method: METHOD.GET });
 
-    post: HTTPMethod = (url, data = {}) => this
-        .request(this._baseUrl + url, { data, method: METHOD.POST });
+    post: HTTPMethod = (url, data = {}, timeout = undefined) => this
+        .request(this._baseUrl + url, { data, method: METHOD.POST }, timeout);
 
     put: HTTPMethod = (url, data = {}) => this
         .request(this._baseUrl + url, { data, method: METHOD.PUT });

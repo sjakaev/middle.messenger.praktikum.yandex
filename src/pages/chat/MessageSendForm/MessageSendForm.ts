@@ -6,7 +6,7 @@ import {
     Button,
     Form,
 } from '../../../components/index.ts';
-import { sendMessage, notifyTyping, sendImage } from '../utils.ts';
+import { sendMessage, notifyTyping, sendImages } from '../utils.ts';
 import FileAttach from '../FileAttach/FileAttach.ts';
 import '../FileAttach/fileAttach.scss';
 import SmileyPicker from '../SmileyPicker/SmileyPicker.ts';
@@ -26,10 +26,6 @@ const setAttributeValue = (event: Event) => {
         notifyTyping();
     }
 };
-
-// Several pictures go one after another, in the order they were given.
-const sendImages = (files: File[]) => files
-    .reduce((queue, file) => queue.then(() => sendImage(file)), Promise.resolve(true));
 
 // A picture pasted into the message field (a screenshot, a copied image).
 function sendPastedImages(event: ClipboardEvent) {
@@ -61,7 +57,13 @@ export const submitMessage = (event: Event) => {
     event.preventDefault();
     const messageInputItem = inputSendMessage._element.querySelector('[name="message"]');
 
-    if (sendMessage(messageInputItem.value)) {
+    // A message that could not be sent comes back, before what was typed since.
+    const giveBack = (text: string) => {
+        messageInputItem.value = [text, messageInputItem.value].filter(Boolean).join(' ');
+        messageInputItem.setAttribute('value', messageInputItem.value);
+    };
+
+    if (sendMessage(messageInputItem.value, giveBack)) {
         messageInputItem.value = '';
         messageInputItem.setAttribute('value', '');
     }
